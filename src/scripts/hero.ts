@@ -444,3 +444,34 @@ export function initHero(root: HTMLElement) {
   }
   requestAnimationFrame(tick);
 }
+
+// Fallback when WebGL is unavailable (disabled GPU, old device): draw the
+// same body once, static, on a 2D canvas. Projects stay reachable below.
+export function drawStaticBody(root: HTMLElement) {
+  const old = root.querySelector<HTMLCanvasElement>(".hero-canvas")!;
+  const canvas = old.cloneNode() as HTMLCanvasElement; // a canvas that never had a webgl context
+  old.replaceWith(canvas);
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+  const draw = () => {
+    const W = root.clientWidth, H = root.clientHeight;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = W * dpr; canvas.height = H * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    const header = root.querySelector(".hero-header") as HTMLElement;
+    const top = header.offsetTop + header.offsetHeight + 28;
+    const scale = Math.min((H - top - 28) / 2.04, (W * 0.9) / 0.75);
+    const offY = H / 2 - top - 1.02 * scale;
+    for (const [x, y, o, e, z] of body.points as number[][]) {
+      const key = ORGAN_KEYS[o];
+      const g = Math.round(255 * (e ? 0.86 : 0.36 + 0.26 * z));
+      ctx.fillStyle = key ? organInfo[key].color : `rgb(${g},${g},${g})`;
+      ctx.beginPath();
+      ctx.arc(W / 2 + x * scale, H / 2 - (y * scale + offY), o ? 1.1 : 0.9, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  };
+  draw();
+  addEventListener("resize", draw);
+}

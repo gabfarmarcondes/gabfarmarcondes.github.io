@@ -53,6 +53,7 @@ const accentOf = (p: (typeof projects)[number]) =>
     </div>
 
     <p class="hero-hint mono">Hover an organ · click to explore · scroll for all projects</p>
+    <p class="hero-hint hero-hint-static mono">Scroll for all projects</p>
   </section>
 
   <section class="projects" id="projects">
@@ -97,12 +98,19 @@ const accentOf = (p: (typeof projects)[number]) =>
 </Base>
 
 <script>
-  import { initHero } from "../scripts/hero";
+  import { initHero, drawStaticBody } from "../scripts/hero";
   import { initMonitor } from "../scripts/monitor";
 
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
   initMonitor(document.querySelector<HTMLCanvasElement>(".monitor")!, reduced);
-  initHero(document.querySelector<HTMLElement>("[data-hero]")!);
+  const heroRoot = document.querySelector<HTMLElement>("[data-hero]")!;
+  try {
+    initHero(heroRoot);
+  } catch (err) {
+    console.warn("WebGL unavailable, showing static body", err);
+    heroRoot.classList.add("no-webgl");
+    drawStaticBody(heroRoot);
+  }
 
   // project filters
   const buttons = document.querySelectorAll<HTMLButtonElement>("[data-filter]");
@@ -420,6 +428,17 @@ const accentOf = (p: (typeof projects)[number]) =>
     text-transform: uppercase;
     color: #55554f;
     pointer-events: none;
+  }
+
+  .hero-hint-static,
+  :global(.hero.no-webgl) .organ-buttons {
+    display: none;
+  }
+  :global(.hero.no-webgl) .hero-hint:not(.hero-hint-static) {
+    display: none;
+  }
+  :global(.hero.no-webgl) .hero-hint-static {
+    display: block;
   }
 
   @media (max-width: 719px) {
