@@ -1,0 +1,113 @@
+---
+// Placeholder project page. Each project will get its own visual identity
+// later; for now they all share this minimal template.
+import Base from "../../layouts/Base.astro";
+import { projects, organInfo } from "../../data/projects";
+
+export function getStaticPaths() {
+  return projects.map((p) => ({ params: { slug: p.slug }, props: { project: p } }));
+}
+
+const { project: p } = Astro.props;
+const accent = p.organs.length ? organInfo[p.organs[0]].color : "#f2f2ee";
+---
+
+<Base title={`${p.title} — Gabriel Farias`} description={p.short}>
+  <main style={`--accent:${accent}`}>
+    <a class="back mono" href="/#projects">← All projects</a>
+    <p class="kicker mono">
+      {p.signals.length ? p.signals.join(" · ") : "Project"}
+      <span class={`status ${p.status}`}>{p.status === "live" ? "ready" : "in progress"}</span>
+    </p>
+    <h1 style={`view-transition-name: title-${p.slug}`}>{p.title}</h1>
+    <p class="lead">{p.short}</p>
+    <ul class="stack mono">{p.stack.map((s) => <li>{s}</li>)}</ul>
+    {
+      p.repo ? (
+        <a class="repo mono" href={p.repo} target="_blank" rel="noopener">
+          View on GitHub ↗
+        </a>
+      ) : (
+        <p class="repo-none mono">Repository coming soon</p>
+      )
+    }
+    <div class="soon mono">Full case study in progress</div>
+  </main>
+</Base>
+
+<style>
+  main {
+    max-width: 880px;
+    margin: 0 auto;
+    padding: 40px clamp(20px, 6vw, 48px) 120px;
+  }
+  .back {
+    font-size: 12px;
+    text-decoration: none;
+    color: var(--muted);
+  }
+  .back:hover {
+    color: var(--fg);
+  }
+  .kicker {
+    margin: 18vh 0 16px;
+    display: flex;
+    gap: 16px;
+    align-items: center;
+    font-size: 11px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--accent);
+  }
+  h1 {
+    margin: 0;
+    font-size: clamp(44px, 8vw, 104px);
+    font-weight: 500;
+    letter-spacing: -0.05em;
+    line-height: 0.95;
+  }
+  .lead {
+    margin: 28px 0 0;
+    max-width: 60ch;
+    font-size: 19px;
+    line-height: 1.55;
+    color: #bdbdb8;
+  }
+  .stack {
+    list-style: none;
+    padding: 0;
+    margin: 28px 0 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    font-size: 11px;
+  }
+  .stack li {
+    padding: 4px 10px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+  }
+  .repo,
+  .repo-none {
+    display: inline-block;
+    margin-top: 40px;
+    font-size: 13px;
+  }
+  .repo {
+    text-decoration: none;
+    border-bottom: 1px solid var(--accent);
+    padding-bottom: 2px;
+  }
+  .repo-none {
+    color: var(--muted);
+  }
+  .soon {
+    margin-top: 80px;
+    padding-top: 20px;
+    border-top: 1px solid var(--line);
+    font-size: 11px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: #55554f;
+  }
+</style>

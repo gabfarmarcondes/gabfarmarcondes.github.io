@@ -1,0 +1,33 @@
+---
+import "@fontsource-variable/geist";
+import "@fontsource-variable/geist-mono";
+import "../styles/global.css";
+
+interface Props {
+  title?: string;
+  description?: string;
+}
+const {
+  title = "Gabriel Farias — Machine Learning Engineering for Physiological Signals",
+  description = "Portfolio of Gabriel Farias Marcondes: machine learning for EEG, ECG and polysomnography.",
+} = Astro.props;
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content={description} />
+    <meta name="theme-color" content="#000000" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <title>{title}</title>
+  </head>
+  <body>
+    <slot />
+    <script>
+      import { initCursor } from "../scripts/cursor";
+      initCursor();
+    </script>
+  </body>
+</html>

@@ -1,0 +1,615 @@
+---
+import Base from "../layouts/Base.astro";
+import { projects, organInfo, type OrganKey } from "../data/projects";
+
+const organsWithProjects = (Object.keys(organInfo) as OrganKey[]).filter((k) =>
+  projects.some((p) => p.organs.includes(k)),
+);
+const accentOf = (p: (typeof projects)[number]) =>
+  p.organs.length ? organInfo[p.organs[0]].color : "#f2f2ee";
+---
+
+<Base>
+  <section class="hero" data-hero>
+    <nav class="topbar mono">
+      <span>Portfolio · 2026</span>
+      <span class="topbar-links">
+        <a href="#projects">Projects</a>
+        <a href="https://github.com/gabfarmarcondes" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://www.linkedin.com/in/gabfariasmarcondes" target="_blank" rel="noopener">LinkedIn</a>
+      </span>
+    </nav>
+
+    <header class="hero-header">
+      <div class="monitor-band">
+        <canvas class="monitor" aria-hidden="true"></canvas>
+        <h1 class="name"><span>Gabriel Farias</span></h1>
+      </div>
+      <p class="subtitle mono">Machine Learning Engineering for Physiological Signals</p>
+    </header>
+
+    <canvas class="hero-canvas" aria-hidden="true"></canvas>
+
+    <div class="organ-hint" aria-hidden="true">
+      <canvas></canvas>
+      <span class="organ-hint-label mono"></span>
+    </div>
+
+    <svg class="leader" aria-hidden="true">
+      <polyline fill="none"></polyline>
+      <circle r="3"></circle>
+    </svg>
+
+    <aside class="organ-panel" aria-live="polite"></aside>
+
+    <div class="organ-buttons">
+      {
+        organsWithProjects.map((k) => (
+          <button class="sr-only" data-organ={k}>
+            {organInfo[k].label} — {organInfo[k].signal} projects
+          </button>
+        ))
+      }
+    </div>
+
+    <p class="hero-hint mono">Hover an organ · click to explore · scroll for all projects</p>
+  </section>
+
+  <section class="projects" id="projects">
+    <div class="projects-head">
+      <h2>Projects</h2>
+      <div class="filters mono" role="tablist">
+        <button class="is-active" data-filter="all">All</button>
+        <button data-filter="signals">Physiological signals</button>
+        <button data-filter="other">Other</button>
+      </div>
+    </div>
+
+    <ol class="grid">
+      {
+        projects.map((p, i) => (
+          <li class="card" data-category={p.category} style={`--accent:${accentOf(p)}`}>
+            <a href={`/projects/${p.slug}/`}>
+              <span class="card-index mono">{String(i + 1).padStart(2, "0")}</span>
+              <h3 style={`view-transition-name: title-${p.slug}`}>{p.title}</h3>
+              <p class="card-short">{p.short}</p>
+              <span class="card-meta mono">
+                {p.signals.map((s) => (
+                  <span class="tag">{s}</span>
+                ))}
+                <span class={`status ${p.status}`}>{p.status === "live" ? "ready" : "in progress"}</span>
+              </span>
+              <span class="card-arrow" aria-hidden="true">→</span>
+            </a>
+          </li>
+        ))
+      }
+    </ol>
+  </section>
+
+  <footer class="footer mono">
+    <span>Gabriel Farias Marcondes · Computer Science, UTFPR</span>
+    <span>
+      <a href="https://github.com/gabfarmarcondes" target="_blank" rel="noopener">GitHub</a>
+      <a href="https://www.linkedin.com/in/gabfariasmarcondes" target="_blank" rel="noopener">LinkedIn</a>
+    </span>
+  </footer>
+</Base>
+
+<script>
+  import { initHero } from "../scripts/hero";
+  import { initMonitor } from "../scripts/monitor";
+
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  initMonitor(document.querySelector<HTMLCanvasElement>(".monitor")!, reduced);
+  initHero(document.querySelector<HTMLElement>("[data-hero]")!);
+
+  // project filters
+  const buttons = document.querySelectorAll<HTMLButtonElement>("[data-filter]");
+  buttons.forEach((b) =>
+    b.addEventListener("click", () => {
+      buttons.forEach((x) => x.classList.toggle("is-active", x === b));
+      const f = b.dataset.filter;
+      document.querySelectorAll<HTMLElement>(".card").forEach((c) => {
+        c.hidden = f !== "all" && c.dataset.category !== f;
+      });
+    }),
+  );
+
+  // reveal cards on scroll
+  const io = new IntersectionObserver(
+    (entries) =>
+      entries.forEach((e) => {
+        if (e.isIntersecting) {
+          e.target.classList.add("is-in");
+          io.unobserve(e.target);
+        }
+      }),
+    { threshold: 0.15 },
+  );
+  document.querySelectorAll(".card").forEach((c) => io.observe(c));
+</script>
+
+<style>
+  /* ---------- hero ---------- */
+  .hero {
+    position: relative;
+    height: 100svh;
+    min-height: 620px;
+    overflow: hidden;
+  }
+
+  .topbar {
+    position: absolute;
+    inset: 0 0 auto 0;
+    display: flex;
+    justify-content: space-between;
+    padding: 18px 24px;
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+    z-index: 5;
+  }
+  .topbar-links {
+    display: flex;
+    gap: 20px;
+  }
+  .topbar a {
+    text-decoration: none;
+    transition: color 0.2s;
+  }
+  .topbar a:hover {
+    color: var(--fg);
+  }
+
+  .hero-header {
+    position: absolute;
+    inset: 44px 0 auto 0;
+    z-index: 3;
+    pointer-events: none;
+    text-align: center;
+    transition: opacity 0.6s;
+  }
+  :global(.hero.is-focused) .hero-header {
+    opacity: 0.15;
+  }
+
+  .monitor-band {
+    position: relative;
+    height: clamp(96px, 14vh, 150px);
+    display: grid;
+    place-items: center;
+  }
+  .monitor {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent);
+  }
+  .name {
+    position: relative;
+    margin: 0;
+    font-size: clamp(38px, 6.4vw, 88px);
+    font-weight: 500;
+    letter-spacing: -0.045em;
+    line-height: 1;
+  }
+  .name span {
+    display: inline-block;
+    background: var(--bg);
+    padding: 0.08em 0.32em 0.14em;
+    box-shadow: 0 0 24px 12px var(--bg);
+  }
+  .subtitle {
+    margin: 6px 0 0;
+    font-size: clamp(10px, 1.05vw, 13px);
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  .hero-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 2;
+    touch-action: pan-y;
+  }
+
+  /* hover hint */
+  .organ-hint {
+    position: absolute;
+    left: 0;
+    top: 0;
+    z-index: 4;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.25s;
+  }
+  .organ-hint:global(.is-on) {
+    opacity: 1;
+  }
+  .organ-hint canvas {
+    width: 150px;
+    height: 38px;
+    border-left: 1px solid var(--accent, #fff);
+  }
+  .organ-hint-label {
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .organ-hint-label :global(b) {
+    color: var(--accent, #fff);
+    font-weight: 500;
+  }
+
+  /* leader line */
+  .leader {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 4;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+  :global(.hero.leader-on) .leader {
+    opacity: 1;
+  }
+  .leader polyline {
+    stroke: rgba(255, 255, 255, 0.45);
+    stroke-width: 1;
+  }
+  .leader circle {
+    fill: none;
+    stroke: #fff;
+    stroke-width: 1;
+  }
+
+  /* popup panel */
+  .organ-panel {
+    position: absolute;
+    z-index: 5;
+    right: clamp(20px, 7vw, 120px);
+    top: 50%;
+    width: min(420px, 40vw);
+    transform: translateY(-40%);
+    padding: 22px 24px 18px;
+    background: rgba(10, 10, 10, 0.72);
+    backdrop-filter: blur(10px);
+    border: 1px solid var(--line);
+    border-top: 1px solid var(--accent, #fff);
+    opacity: 0;
+    visibility: hidden;
+    transition:
+      opacity 0.35s,
+      transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1),
+      visibility 0s 0.35s;
+  }
+  .organ-panel:global(.is-open) {
+    opacity: 1;
+    visibility: visible;
+    transform: translateY(-50%);
+    transition:
+      opacity 0.35s,
+      transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .organ-panel:global(.nudge) {
+    animation: nudge 0.45s;
+  }
+  @keyframes nudge {
+    30% { transform: translateY(-50%) translateX(-6px); }
+    60% { transform: translateY(-50%) translateX(4px); }
+  }
+  .organ-panel :global(.panel-close) {
+    position: absolute;
+    top: 8px;
+    right: 10px;
+    background: none;
+    border: 0;
+    color: var(--muted);
+    font-size: 20px;
+    line-height: 1;
+    padding: 4px 6px;
+  }
+  .organ-panel :global(.panel-kicker) {
+    margin: 0 0 14px;
+    font: 11px var(--mono);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--accent);
+  }
+  .organ-panel :global(.panel-list) {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 14px;
+  }
+  .organ-panel :global(.panel-list li) {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  .organ-panel:global(.is-open) :global(.panel-list li) {
+    animation: item-in 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+    animation-delay: calc(0.08s * var(--i) + 0.1s);
+  }
+  @keyframes item-in {
+    to { opacity: 1; transform: none; }
+  }
+  .organ-panel :global(.panel-list a) {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    text-decoration: none;
+  }
+  .organ-panel :global(.panel-title) {
+    font-size: 19px;
+    letter-spacing: -0.02em;
+    background: linear-gradient(currentColor, currentColor) 0 100% / 0 1px no-repeat;
+    transition: background-size 0.35s;
+  }
+  .organ-panel :global(.panel-list a:hover .panel-title) {
+    background-size: 100% 1px;
+  }
+  .organ-panel :global(.panel-short) {
+    margin: 4px 0 0;
+    font-size: 13px;
+    line-height: 1.45;
+    color: var(--muted);
+  }
+  .organ-panel :global(.panel-tip) {
+    margin: 16px 0 0;
+    font: 11px var(--mono);
+    color: #5c5c59;
+  }
+  :global(.status) {
+    flex-shrink: 0;
+    font: 10px var(--mono);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  :global(.status.live)::before,
+  :global(.status.wip)::before {
+    content: "";
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    margin-right: 6px;
+    vertical-align: 1px;
+  }
+  :global(.status.live)::before {
+    background: #5be38a;
+  }
+  :global(.status.wip)::before {
+    border: 1px solid var(--muted);
+  }
+
+  .organ-buttons {
+    position: absolute;
+    left: 16px;
+    bottom: 16px;
+    z-index: 6;
+    display: flex;
+    gap: 8px;
+  }
+
+  .hero-hint {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 18px;
+    margin: 0;
+    z-index: 3;
+    text-align: center;
+    font-size: 10.5px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: #55554f;
+    pointer-events: none;
+  }
+
+  @media (max-width: 719px) {
+    .organ-panel {
+      left: 14px;
+      right: 14px;
+      top: auto;
+      bottom: 14px;
+      width: auto;
+      transform: translateY(20px);
+      max-height: 52%;
+      overflow: auto;
+    }
+    .organ-panel:global(.is-open) {
+      transform: none;
+    }
+    @keyframes nudge {
+      30% { transform: translateX(-6px); }
+      60% { transform: translateX(4px); }
+    }
+    .topbar > span:first-child {
+      display: none;
+    }
+    .hero-hint {
+      display: none;
+    }
+  }
+
+  /* ---------- projects ---------- */
+  .projects {
+    padding: clamp(80px, 12vh, 140px) clamp(20px, 6vw, 96px) 80px;
+    max-width: 1440px;
+    margin: 0 auto;
+  }
+  .projects-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    justify-content: space-between;
+    gap: 20px;
+    padding-bottom: 28px;
+    border-bottom: 1px solid var(--line);
+  }
+  .projects-head h2 {
+    margin: 0;
+    font-size: clamp(36px, 5vw, 64px);
+    font-weight: 500;
+    letter-spacing: -0.04em;
+    line-height: 1;
+  }
+  .filters {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .filters button {
+    background: none;
+    border: 1px solid var(--line);
+    color: var(--muted);
+    font: inherit;
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    padding: 8px 14px;
+    border-radius: 999px;
+    transition:
+      color 0.2s,
+      border-color 0.2s,
+      background 0.2s;
+  }
+  .filters button:hover {
+    color: var(--fg);
+  }
+  .filters button.is-active {
+    background: var(--fg);
+    border-color: var(--fg);
+    color: #000;
+  }
+
+  .grid {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+    border-left: 1px solid var(--line);
+  }
+  .card {
+    border-bottom: 1px solid var(--line);
+    border-right: 1px solid var(--line);
+    opacity: 0;
+    transform: translateY(18px);
+    transition:
+      opacity 0.7s,
+      transform 0.7s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .card:global(.is-in) {
+    opacity: 1;
+    transform: none;
+  }
+  .card a {
+    position: relative;
+    display: grid;
+    gap: 12px;
+    height: 100%;
+    padding: 28px 52px 30px 24px;
+    text-decoration: none;
+    align-content: start;
+  }
+  .card a::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: -1px;
+    height: 1px;
+    width: 0;
+    background: var(--accent);
+    transition: width 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .card a:hover::before {
+    width: 100%;
+  }
+  .card-index {
+    font-size: 11px;
+    color: #55554f;
+  }
+  .card h3 {
+    margin: 0;
+    font-size: 24px;
+    font-weight: 500;
+    letter-spacing: -0.025em;
+    transition: color 0.3s;
+  }
+  .card a:hover h3 {
+    color: var(--accent);
+  }
+  .card-short {
+    margin: 0;
+    font-size: 14px;
+    line-height: 1.55;
+    color: var(--muted);
+    max-width: 46ch;
+  }
+  .card-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    font-size: 10px;
+    margin-top: 4px;
+  }
+  .tag {
+    padding: 3px 8px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    color: var(--fg);
+    letter-spacing: 0.06em;
+  }
+  .card-meta .status {
+    margin-left: 4px;
+  }
+  .card-arrow {
+    position: absolute;
+    right: 16px;
+    top: 28px;
+    color: #55554f;
+    transition:
+      transform 0.3s,
+      color 0.3s;
+  }
+  .card a:hover .card-arrow {
+    transform: translateX(5px);
+    color: var(--accent);
+  }
+  .footer {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 28px clamp(20px, 6vw, 96px);
+    font-size: 11px;
+    letter-spacing: 0.06em;
+    color: #55554f;
+    border-top: 1px solid var(--line);
+  }
+  .footer a {
+    margin-left: 18px;
+    text-decoration: none;
+  }
+  .footer a:hover {
+    color: var(--fg);
+  }
+</style>
