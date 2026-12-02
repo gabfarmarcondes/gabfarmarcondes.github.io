@@ -13,7 +13,7 @@ export function initCursor() {
   document.body.appendChild(canvas);
   const ctx = canvas.getContext("2d")!;
 
-  const N = 14;
+  const N = 18;
   const trail: { x: number; y: number }[] = [];
   let mx = -100, my = -100, hx = -100, hy = -100;
   let visible = false;
@@ -48,39 +48,81 @@ export function initCursor() {
   addEventListener("blur", hide);
   document.addEventListener("visibilitychange", () => { if (document.hidden) hide(); });
 
-  const frame = () => {
+  let last = performance.now();
+  let vx = 0, vy = 0;
+
+  const frame = (now: number) => {
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
     if (!visible) {
       ctx.clearRect(0, 0, innerWidth, innerHeight);
       requestAnimationFrame(frame);
       return;
     }
-    hx += (mx - hx) * 0.45;
-    hy += (my - hy) * 0.45;
-    grow += (growTarget - grow) * 0.2;
+    // frame-rate independent easing: the dot glides after the mouse
+    const follow = 1 - Math.pow(1 - 0.3, dt * 60);
+    const px = hx, py = hy;
+    hx += (mx - hx) * follow;
+    hy += (my - hy) * follow;
+    // smoothed velocity (px/frame) for the stretch
+    vx += ((hx - px) - vx) * 0.35;
+    vy += ((hy - py) - vy) * 0.35;
+    grow += (growTarget - grow) * (1 - Math.pow(1 - 0.18, dt * 60));
     trail.unshift({ x: hx, y: hy });
     if (trail.length > N) trail.pop();
 
     ctx.clearRect(0, 0, innerWidth, innerHeight);
     ctx.lineCap = "round";
+    ctx.lineJoin = "round";
     ctx.shadowColor = "rgba(255,255,255,0.8)";
-    ctx.shadowBlur = 8;
-    for (let i = 1; i < trail.length; i++) {
-      const a = 1 - i / trail.length;
-      ctx.strokeStyle = `rgba(255,255,255,${a * 0.55})`;
-      ctx.lineWidth = 3 * a + 0.3;
+    ctx.shadowBlur = 10;
+    // trail: one tapered ribbon (no overlapping segments), fading to the tail
+    const n = trail.length;
+    if (n > 2) {
+      const left: { x: number; y: number }[] = [];
+      const right: { x: number; y: number }[] = [];
+      for (let i = 0; i < n; i++) {
+        const a = trail[Math.max(0, i - 1)], b = trail[Math.min(n - 1, i + 1)];
+        let dx = b.x - a.x, dy = b.y - a.y;
+        const len = Math.hypot(dx, dy) || 1;
+        dx /= len; dy /= len;
+        const w = 4.2 * (1 - i / (n - 1)) + 0.15;
+        left.push({ x: trail[i].x - dy * w, y: trail[i].y + dx * w });
+        right.push({ x: trail[i].x + dy * w, y: trail[i].y - dx * w });
+      }
+      const g = ctx.createLinearGradient(trail[0].x, trail[0].y, trail[n - 1].x, trail[n - 1].y);
+      g.addColorStop(0, "rgba(255,255,255,0.65)");
+      g.addColorStop(1, "rgba(255,255,255,0)");
+      ctx.fillStyle = g;
       ctx.beginPath();
-      ctx.moveTo(trail[i - 1].x, trail[i - 1].y);
-      ctx.lineTo(trail[i].x, trail[i].y);
+      ctx.moveTo(left[0].x, left[0].y);
+      for (let i = 1; i < n; i++) ctx.lineTo(left[i].x, left[i].y);
+      for (let i = n - 1; i >= 0; i--) ctx.lineTo(right[i].x, right[i].y);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // dot: slightly stretched along the direction of motion
+    const speed = Math.hypot(vx, vy);
+    const stretch = Math.min(1.45, 1 + speed * 0.025);
+    const r = 4.5 + grow * 7;
+    ctx.save();
+    ctx.translate(hx, hy);
+    ctx.rotate(Math.atan2(vy, vx));
+    ctx.scale(stretch, 1 / Math.sqrt(stretch));
+    ctx.shadowBlur = 16;
+    ctx.fillStyle = `rgba(255,255,255,${1 - grow * 0.8})`;
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.fill();
+    if (grow > 0.05) {
+      // over links: the dot opens into a ring
+      ctx.shadowBlur = 8;
+      ctx.strokeStyle = `rgba(255,255,255,${grow * 0.9})`;
+      ctx.lineWidth = 1.2;
       ctx.stroke();
     }
-    ctx.shadowBlur = 14;
-    ctx.fillStyle = "#fff";
-    ctx.beginPath();
-    ctx.arc(mx, my, 3 + grow * 5, 0, Math.PI * 2);
-    if (grow > 0.05) {
-      ctx.fillStyle = `rgba(255,255,255,${1 - grow * 0.75})`;
-    }
-    ctx.fill();
+    ctx.restore();
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
