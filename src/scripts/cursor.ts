@@ -16,6 +16,7 @@ export function initCursor() {
   const N = 14;
   const trail: { x: number; y: number }[] = [];
   let mx = -100, my = -100, hx = -100, hy = -100;
+  let visible = false;
   let grow = 0, growTarget = 0;
   let dpr = 1;
 
@@ -30,13 +31,29 @@ export function initCursor() {
 
   addEventListener("pointermove", (e) => {
     mx = e.clientX; my = e.clientY;
-    if (hx < 0) { hx = mx; hy = my; }
+    if (!visible) {
+      // coming back into the window: start fresh, no streak from the old spot
+      visible = true;
+      hx = mx; hy = my;
+      trail.length = 0;
+    }
     const el = e.target as Element | null;
     growTarget = el?.closest("a, button, [data-cursor='grow']") || document.body.dataset.cursor === "grow" ? 1 : 0;
   });
-  document.addEventListener("pointerleave", () => { mx = my = hx = hy = -100; trail.length = 0; });
+  // the pointer left the window (taskbar, other monitor, other app):
+  // hide the cursor and its trail instead of letting it fly to a corner
+  const hide = () => { visible = false; trail.length = 0; };
+  document.documentElement.addEventListener("mouseleave", hide);
+  addEventListener("mouseout", (e) => { if (!e.relatedTarget) hide(); });
+  addEventListener("blur", hide);
+  document.addEventListener("visibilitychange", () => { if (document.hidden) hide(); });
 
   const frame = () => {
+    if (!visible) {
+      ctx.clearRect(0, 0, innerWidth, innerHeight);
+      requestAnimationFrame(frame);
+      return;
+    }
     hx += (mx - hx) * 0.45;
     hy += (my - hy) * 0.45;
     grow += (growTarget - grow) * 0.2;
