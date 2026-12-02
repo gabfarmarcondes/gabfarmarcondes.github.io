@@ -100,6 +100,8 @@ const accentOf = (p: (typeof projects)[number]) =>
 <script>
   import { initHero, drawStaticBody } from "../scripts/hero";
   import { initMonitor } from "../scripts/monitor";
+  import gsap from "gsap";
+  import { ScrollToPlugin } from "gsap/ScrollToPlugin";
 
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
   initMonitor(document.querySelector<HTMLCanvasElement>(".monitor")!, reduced);
@@ -111,6 +113,22 @@ const accentOf = (p: (typeof projects)[number]) =>
     heroRoot.classList.add("no-webgl");
     drawStaticBody(heroRoot);
   }
+
+  // "Projects" link: slow, eased scroll so the body visibly comes apart on
+  // the way down. Any wheel/touch from the user cancels it (autoKill).
+  gsap.registerPlugin(ScrollToPlugin);
+  document.querySelectorAll<HTMLAnchorElement>('a[href="#projects"]').forEach((a) =>
+    a.addEventListener("click", (e) => {
+      e.preventDefault();
+      const target = document.querySelector<HTMLElement>("#projects")!;
+      if (reduced) return target.scrollIntoView();
+      gsap.to(window, {
+        duration: 2.2,
+        ease: "power2.inOut",
+        scrollTo: { y: target, autoKill: true },
+      });
+    }),
+  );
 
   // project filters
   const buttons = document.querySelectorAll<HTMLButtonElement>("[data-filter]");
