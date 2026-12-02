@@ -27,13 +27,18 @@ const vertex = /* glsl */ `
   uniform vec3 uColors[6];
   uniform float uFocus;
   uniform float uFocusAmt;
-  uniform float uScroll;
   uniform float uPixelRatio;
   uniform float uZoom;
   uniform float uMotion;
   uniform float uIntro;
+  uniform float uSpread;   // 0 = body, 1 = spread over the whole page
+  uniform vec2 uViewport;  // css px
+  uniform float uScrollPx; // window.scrollY
+  uniform float uHeroH;    // hero height in px
   varying vec3 vColor;
   varying float vAlpha;
+
+  float hash(float n) { return fract(sin(n) * 43758.5453); }
 
   float beat(float t) {
     float p = mod(t, ${HEART_PERIOD.toFixed(2)}) / ${HEART_PERIOD.toFixed(2)};
@@ -55,18 +60,32 @@ const vertex = /* glsl */ `
     p += uParallax * position.z * 0.012 * m;
 
     vec2 world = p * uScale + uOffset;
+    // the body follows the page while it scrolls away
+    world.y += uScrollPx;
+
+    // spread position: each point has its own spot across the viewport,
+    // drifts slowly, and moves with a little parallax as the page scrolls
+    float r2 = hash(aRand * 78.233 + 1.0);
+    float r3 = hash(aRand * 12.989 + 7.0);
+    float extra = max(0.0, uScrollPx - uHeroH);
+    float spanY = uViewport.y * 1.15;
+    vec2 target;
+    target.x = (aRand - 0.5) * uViewport.x * 1.08;
+    target.y = mod(r2 * spanY + extra * 0.18 * (0.3 + 0.7 * r3), spanY) - spanY * 0.5;
+    target += 9.0 * vec2(sin(uTime * 0.31 + aRand * 50.0), cos(uTime * 0.27 + r2 * 40.0)) * m;
+    target = target / uZoom + cameraPosition.xy;
+
+    // staggered: some points leave (or come back) before others
+    // (own random number, so the order is not tied to the left/right target)
+    float k = clamp(uSpread * 1.4 - hash(aRand * 31.7 + 3.0) * 0.4, 0.0, 1.0);
+    k = k * k * (3.0 - 2.0 * k);
+    world = mix(world, target, k);
 
     // cursor lens: points near the mouse push away and brighten
     vec2 dm = world - uMouse;
     float md = length(dm);
-    float near = smoothstep(70.0 / uZoom, 0.0, md);
-    world += (dm / (md + 0.001)) * near * (5.0 / uZoom) * m;
-
-    // intro: points fall into place
-    vec2 scatter = vec2(sin(aRand * 91.7), cos(aRand * 57.3));
-    world += scatter * (1.0 - uIntro) * (1.0 - uIntro) * 260.0 * (0.4 + aRand);
-    // scroll dissolve
-    world += scatter * uScroll * uScroll * 420.0 * (0.4 + aRand);
+    float near = smoothstep(mix(70.0, 110.0, k) / uZoom, 0.0, md);
+    world += (dm / (md + 0.001)) * near * (mix(5.0, 22.0, k) / uZoom) * m;
 
     gl_Position = projectionMatrix * modelViewMatrix * vec4(world, 0.0, 1.0);
 
@@ -84,9 +103,13 @@ const vertex = /* glsl */ `
     vColor = col;
 
     float isFocus = (o > 0 && abs(float(o) - uFocus) < 0.5) ? 1.0 : 0.0;
-    vAlpha = mix(1.0, mix(0.13, 1.0, isFocus), uFocusAmt) * (1.0 - uScroll) * uIntro;
+    // spread out, the dots become a faint background so text stays readable
+    vAlpha = mix(1.0, mix(0.13, 1.0, isFocus), uFocusAmt)
+           * mix(1.0, 0.3 + 0.2 * r3 + 0.5 * near, k)
+           * min(1.0, uIntro * 2.5);
 
     float s = (aEdge > 0.5 ? 2.0 : 1.8) * (o > 0 ? 1.2 : 1.0) * (1.0 + 0.45 * h) * (1.0 + 0.4 * near);
+    s *= mix(1.0, 0.7 + 0.6 * r3, k);
     gl_PointSize = s * uPixelRatio * pow(uZoom, 0.55);
   }
 `;
@@ -147,7 +170,10 @@ export function initHero(root: HTMLElement) {
     uColors: { value: colors },
     uFocus: { value: -1 },
     uFocusAmt: { value: 0 },
-    uScroll: { value: 0 },
+    uSpread: { value: reduced ? 0 : 1 },
+    uViewport: { value: new THREE.Vector2(1, 1) },
+    uScrollPx: { value: 0 },
+    uHeroH: { value: 1 },
     uPixelRatio: { value: 1 },
     uZoom: { value: 1 },
     uMotion: { value: reduced ? 0 : 1 },
@@ -171,11 +197,16 @@ export function initHero(root: HTMLElement) {
   const organs = body.organs as Record<string, { key: OrganKey; center: number[]; radius: number }>;
 
   // ---------- layout ----------
-  let W = 0, H = 0;
+  // the canvas is fixed to the viewport (so the dots can cover the whole
+  // page); the body is laid out inside the hero, which starts at the top
+  let W = 0, H = 0, heroH = 0;
   const mobile = () => W < 720;
   function layout() {
-    W = root.clientWidth;
-    H = root.clientHeight;
+    W = canvas.clientWidth;
+    H = canvas.clientHeight;
+    heroH = root.clientHeight;
+    uniforms.uViewport.value.set(W, H);
+    uniforms.uHeroH.value = heroH;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     renderer.setPixelRatio(dpr);
     renderer.setSize(W, H, false);
@@ -186,7 +217,7 @@ export function initHero(root: HTMLElement) {
     // body occupies the area below the header
     const header = root.querySelector(".hero-header") as HTMLElement;
     const top = header.offsetTop + header.offsetHeight + 28;
-    const avail = H - top - 28;
+    const avail = Math.min(H, heroH) - top - 28;
     const scale = Math.min(avail / 2.04, (W * 0.9) / 0.75);
     uniforms.uScale.value = scale;
     // body spans y ∈ [-1, 1.02]; place its top just under the header
@@ -322,16 +353,19 @@ export function initHero(root: HTMLElement) {
   }
 
   // ---------- input ----------
+  // the canvas is fixed at the viewport origin, so client coords = canvas coords.
+  // Listen on window: the spread dots react to the cursor everywhere,
+  // even under the project list.
   let sx = -1, sy = -1;
-  canvas.addEventListener("pointermove", (e) => {
-    const r = canvas.getBoundingClientRect();
-    sx = e.clientX - r.left; sy = e.clientY - r.top;
-    if (e.pointerType === "mouse") setHover(organAtScreen(sx, sy));
+  addEventListener("pointermove", (e) => {
+    sx = e.clientX; sy = e.clientY;
+    const overBody = e.target === canvas && uniforms.uSpread.value < 0.02;
+    if (e.pointerType === "mouse") setHover(overBody ? organAtScreen(sx, sy) : 0);
   });
-  canvas.addEventListener("pointerleave", () => { sx = sy = -1; setHover(0); });
+  document.documentElement.addEventListener("mouseleave", () => { sx = sy = -1; setHover(0); });
   canvas.addEventListener("click", (e) => {
-    const r = canvas.getBoundingClientRect();
-    const id = organAtScreen(e.clientX - r.left, e.clientY - r.top);
+    if (uniforms.uSpread.value > 0.02) return;
+    const id = organAtScreen(e.clientX, e.clientY);
     if (!id) return unfocus();
     if (id === focused) return openProject(id);
     focusOn(id);
@@ -346,13 +380,16 @@ export function initHero(root: HTMLElement) {
     btn.addEventListener("click", () => (id === focused ? openProject(id) : focusOn(id)));
   });
 
-  // scroll: dissolve the body and leave focus
+  // scroll: the body comes apart and its dots spread over the page;
+  // scrolling back up gathers them into the body again
+  let scrollSpread = 0;
   const onScroll = () => {
-    const p = Math.min(1, Math.max(0, scrollY / (H * 0.85)));
-    uniforms.uScroll.value = reduced ? 0 : p;
-    if (p > 0.05) unfocus();
+    scrollSpread = reduced ? 0 : Math.min(1, Math.max(0, scrollY / (heroH * 0.75)));
+    if (scrollSpread > 0.05) unfocus();
+    canvas.style.pointerEvents = scrollSpread > 0.02 ? "none" : "";
   };
   addEventListener("scroll", onScroll, { passive: true });
+  onScroll();
 
   // ---------- hint signal ----------
   const hctx = hintCanvas.getContext("2d")!;
@@ -380,18 +417,21 @@ export function initHero(root: HTMLElement) {
   }
 
   // ---------- loop ----------
-  if (!reduced) gsap.to(uniforms.uIntro, { value: 1, duration: 2.2, ease: "power3.out", delay: 0.15 });
+  // intro: dots start spread over the screen and gather into the body
+  const intro = { spread: reduced ? 0 : 1 };
+  if (!reduced) gsap.to(intro, { spread: 0, duration: 2.4, ease: "power3.inOut", delay: 0.2 });
+  if (!reduced) gsap.to(uniforms.uIntro, { value: 1, duration: 1.2, ease: "power2.out" });
   const par = new THREE.Vector2();
-  let start = performance.now();
-  let running = true;
-  new IntersectionObserver(([e]) => {
-    running = e.isIntersecting;
-    if (running) requestAnimationFrame(tick);
-  }).observe(root);
+  const start = performance.now();
+  let spread = intro.spread;
 
   function tick(now: number) {
-    if (!running) return;
     const t = (now - start) / 1000;
+    // ease toward the scroll target so fast scrolls still look smooth
+    const target = Math.max(scrollSpread, intro.spread);
+    spread += (target - spread) * (intro.spread > 0.001 ? 1 : 0.14);
+    uniforms.uSpread.value = spread;
+    uniforms.uScrollPx.value = reduced ? 0 : scrollY;
     uniforms.uTime.value = t;
     uniforms.uZoom.value = camera.zoom;
     camera.updateProjectionMatrix();
