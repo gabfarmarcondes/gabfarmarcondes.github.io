@@ -33,6 +33,18 @@ export const projects: Project[] = [
     category: "signals",
   },
   {
+    slug: "isruc-sleep-staging",
+    title: "Sleep Staging on ISRUC-Sleep III",
+    short:
+      "Five-stage sleep classification from single-channel EEG with 15 time and frequency features and a 20-member voting ensemble. Best: SVM, 71.8% macro-F1 under subject-wise 10-fold CV.",
+    organs: ["brain"],
+    signals: ["EEG"],
+    stack: ["scikit-learn", "SciPy", "MNE"],
+    repo: "https://github.com/gabfarmarcondes/Automatic-Classification-Sleep-Stage-ISRUC-SLEEP_III",
+    status: "live",
+    category: "signals",
+  },
+  {
     slug: "motor-imagery-bci",
     title: "Motor Imagery BCI",
     short:

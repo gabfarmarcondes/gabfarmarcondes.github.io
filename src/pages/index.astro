@@ -354,6 +354,9 @@ const accentOf = (p: (typeof projects)[number]) =>
     right: clamp(20px, 7vw, 120px);
     top: 50%;
     width: min(420px, 40vw);
+    max-height: calc(100% - 150px);
+    overflow-y: auto;
+    scrollbar-width: thin;
     transform: translateY(-40%);
     padding: 22px 24px 18px;
     background: rgba(10, 10, 10, 0.72);
