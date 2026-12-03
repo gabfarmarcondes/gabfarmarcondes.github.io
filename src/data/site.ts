@@ -5,7 +5,7 @@ export const site = {
   name: "Gabriel Farias",
   fullName: "Gabriel Farias Marcondes",
   openTo: "Open to ML internships",
-  email: undefined as string | undefined,
+  email: "gabriel.farias2024@outlook.com.br" as string | undefined,
   cv: undefined as string | undefined,
   github: "https://github.com/gabfarmarcondes",
   linkedin: "https://www.linkedin.com/in/gabfariasmarcondes",
