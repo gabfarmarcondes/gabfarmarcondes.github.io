@@ -108,7 +108,7 @@ const vertex = /* glsl */ `
            * mix(1.0, 0.3 + 0.2 * r3 + 0.5 * near, k)
            * min(1.0, uIntro * 2.5);
 
-    float s = (aEdge > 0.5 ? 2.0 : 1.8) * (o > 0 ? 1.2 : 1.0) * (1.0 + 0.45 * h) * (1.0 + 0.4 * near);
+    float s = (aEdge > 0.5 ? 2.8 : 2.5) * (o > 0 ? 1.2 : 1.0) * (1.0 + 0.45 * h) * (1.0 + 0.4 * near);
     s *= mix(1.0, 0.7 + 0.6 * r3, k);
     gl_PointSize = s * uPixelRatio * pow(uZoom, 0.55);
   }
@@ -508,7 +508,7 @@ export function drawStaticBody(root: HTMLElement) {
       const g = Math.round(255 * (e ? 0.86 : 0.36 + 0.26 * z));
       ctx.fillStyle = key ? organInfo[key].color : `rgb(${g},${g},${g})`;
       ctx.beginPath();
-      ctx.arc(W / 2 + x * scale, H / 2 - (y * scale + offY), o ? 1.1 : 0.9, 0, Math.PI * 2);
+      ctx.arc(W / 2 + x * scale, H / 2 - (y * scale + offY), o ? 1.5 : 1.25, 0, Math.PI * 2);
       ctx.fill();
     }
   };
