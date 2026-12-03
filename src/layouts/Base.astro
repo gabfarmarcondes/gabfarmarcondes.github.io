@@ -11,6 +11,8 @@ const {
   title = "Gabriel Farias — Machine Learning Engineering for Physiological Signals",
   description = "Portfolio of Gabriel Farias Marcondes: machine learning for EEG, ECG and polysomnography.",
 } = Astro.props;
+const ogImage = new URL("/og.png", Astro.site).href;
+const pageUrl = new URL(Astro.url.pathname, Astro.site).href;
 ---
 
 <!doctype html>
@@ -21,6 +23,21 @@ const {
     <meta name="description" content={description} />
     <meta name="theme-color" content="#000000" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="canonical" href={pageUrl} />
+    <!-- link previews (LinkedIn, WhatsApp, X, Slack...) -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Gabriel Farias" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={pageUrl} />
+    <meta property="og:image" content={ogImage} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Gabriel Farias — a dotted human body with the heart, lungs and brain highlighted" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={ogImage} />
     <title>{title}</title>
   </head>
   <body>

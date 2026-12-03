@@ -1,6 +1,7 @@
 ---
 import Base from "../layouts/Base.astro";
 import { projects, organInfo, type OrganKey } from "../data/projects";
+import { site } from "../data/site";
 
 const organsWithProjects = (Object.keys(organInfo) as OrganKey[]).filter((k) =>
   projects.some((p) => p.organs.includes(k)),
@@ -12,11 +13,15 @@ const accentOf = (p: (typeof projects)[number]) =>
 <Base>
   <section class="hero" data-hero>
     <nav class="topbar mono">
-      <span>Portfolio · 2026</span>
+      <span class="topbar-left">
+        <span class="glow topbar-label">Portfolio · 2026</span>
+        <a class="glow open-to" href="#about"><i class="live-dot" aria-hidden="true"></i>{site.openTo}</a>
+      </span>
       <span class="topbar-links">
-        <a href="#projects">Projects</a>
-        <a href="https://github.com/gabfarmarcondes" target="_blank" rel="noopener">GitHub</a>
-        <a href="https://www.linkedin.com/in/gabfariasmarcondes" target="_blank" rel="noopener">LinkedIn</a>
+        <a class="glow" href="#projects">Projects</a>
+        <a class="glow" href="#about">About</a>
+        <a class="glow" href={site.github} target="_blank" rel="noopener">GitHub</a>
+        <a class="glow" href={site.linkedin} target="_blank" rel="noopener">LinkedIn</a>
       </span>
     </nav>
 
@@ -88,11 +93,36 @@ const accentOf = (p: (typeof projects)[number]) =>
     </ol>
   </section>
 
+  <section class="about" id="about">
+    <p class="about-kicker mono">About</p>
+    <div class="about-grid">
+      <p class="about-lead">
+        I build end-to-end machine learning systems, from raw biosignals to something people can use.
+        Right now that means EEG, ECG and sleep.
+      </p>
+      <div class="about-side">
+        <ul class="about-facts">
+          <li><span class="mono">Studying</span>Computer Science, UTFPR (Brazil), graduating 2027</li>
+          <li><span class="mono">Building</span>Full-stack developer at NÓS Vagas, a university extension platform that connects job seekers to recruiters</li>
+          <li><span class="mono">Focus</span>Machine learning engineering for physiological signals</li>
+          <li><span class="mono">Status</span><span class="open-inline"><i class="live-dot" aria-hidden="true"></i>{site.openTo}</span></li>
+        </ul>
+        <div class="contact mono">
+          {site.email && <a class="glow" href={`mailto:${site.email}`}>Email</a>}
+          {site.cv && <a class="glow" href={site.cv} target="_blank" rel="noopener">CV (PDF)</a>}
+          <a class="glow" href={site.github} target="_blank" rel="noopener">GitHub</a>
+          <a class="glow" href={site.linkedin} target="_blank" rel="noopener">LinkedIn</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <footer class="footer mono">
-    <span>Gabriel Farias Marcondes · Computer Science, UTFPR</span>
-    <span>
-      <a href="https://github.com/gabfarmarcondes" target="_blank" rel="noopener">GitHub</a>
-      <a href="https://www.linkedin.com/in/gabfariasmarcondes" target="_blank" rel="noopener">LinkedIn</a>
+    <span class="glow">{site.fullName} · Computer Science, UTFPR</span>
+    <span class="footer-links">
+      {site.email && <a class="glow" href={`mailto:${site.email}`}>Email</a>}
+      <a class="glow" href={site.github} target="_blank" rel="noopener">GitHub</a>
+      <a class="glow" href={site.linkedin} target="_blank" rel="noopener">LinkedIn</a>
     </span>
   </footer>
 </Base>
@@ -117,10 +147,11 @@ const accentOf = (p: (typeof projects)[number]) =>
   // "Projects" link: slow, eased scroll so the body visibly comes apart on
   // the way down. Any wheel/touch from the user cancels it (autoKill).
   gsap.registerPlugin(ScrollToPlugin);
-  document.querySelectorAll<HTMLAnchorElement>('a[href="#projects"]').forEach((a) =>
+  document.querySelectorAll<HTMLAnchorElement>('a[href^="#"]').forEach((a) =>
     a.addEventListener("click", (e) => {
+      const target = document.querySelector<HTMLElement>(a.getAttribute("href")!);
+      if (!target) return;
       e.preventDefault();
-      const target = document.querySelector<HTMLElement>("#projects")!;
       if (reduced) return target.scrollIntoView();
       gsap.to(window, {
         duration: 2.2,
@@ -170,23 +201,23 @@ const accentOf = (p: (typeof projects)[number]) =>
     inset: 0 0 auto 0;
     display: flex;
     justify-content: space-between;
-    padding: 18px 24px;
+    padding: 20px 26px;
     font-size: 13px;
     letter-spacing: 0.07em;
     text-transform: uppercase;
-    color: var(--muted);
+    color: var(--text-soft);
     z-index: 5;
   }
+  .topbar-left,
   .topbar-links {
     display: flex;
-    gap: 24px;
+    align-items: center;
+    gap: 26px;
   }
-  .topbar a {
-    text-decoration: none;
-    transition: color 0.2s;
-  }
-  .topbar a:hover {
-    color: var(--fg);
+  .open-to {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
   }
 
   .hero-header {
@@ -491,8 +522,20 @@ const accentOf = (p: (typeof projects)[number]) =>
       30% { transform: translateX(-6px); }
       60% { transform: translateX(4px); }
     }
-    .topbar > span:first-child {
+    .topbar-label,
+    .topbar-links a[href="#about"],
+    .topbar-links a[href*="github.com"] {
       display: none;
+    }
+    .open-to {
+      white-space: nowrap;
+    }
+    .topbar {
+      font-size: 11.5px;
+      padding: 16px 16px;
+    }
+    .topbar-links {
+      gap: 16px;
     }
     .hero-hint {
       display: none;
@@ -655,17 +698,84 @@ const accentOf = (p: (typeof projects)[number]) =>
     flex-wrap: wrap;
     justify-content: space-between;
     gap: 12px;
-    padding: 32px clamp(20px, 6vw, 96px);
+    padding: 34px clamp(20px, 6vw, 96px) 38px;
     font-size: 13px;
     letter-spacing: 0.05em;
-    color: #6a6a65;
+    color: var(--text-soft);
     border-top: 1px solid var(--line);
   }
-  .footer a {
-    margin-left: 22px;
-    text-decoration: none;
+  .footer-links {
+    display: flex;
+    gap: 26px;
   }
-  .footer a:hover {
-    color: var(--fg);
+
+  /* ---------- about ---------- */
+  .about {
+    position: relative;
+    z-index: 3;
+    max-width: 1440px;
+    margin: 0 auto;
+    padding: clamp(60px, 10vh, 120px) clamp(20px, 6vw, 96px) clamp(70px, 12vh, 140px);
+  }
+  .about-kicker {
+    margin: 0 0 28px;
+    font-size: 12px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .about-grid {
+    display: grid;
+    grid-template-columns: 1.3fr 1fr;
+    gap: clamp(32px, 6vw, 96px);
+    align-items: start;
+  }
+  .about-lead {
+    margin: 0;
+    font-size: clamp(26px, 3.1vw, 42px);
+    line-height: 1.18;
+    letter-spacing: -0.03em;
+  }
+  .about-facts {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    border-top: 1px solid var(--line);
+  }
+  .about-facts li {
+    display: grid;
+    grid-template-columns: 96px 1fr;
+    gap: 16px;
+    padding: 14px 0;
+    border-bottom: 1px solid var(--line);
+    font-size: 15px;
+    line-height: 1.45;
+    color: #cfcfca;
+  }
+  .about-facts li > span.mono {
+    font-size: 11px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--muted);
+    padding-top: 3px;
+  }
+  .open-inline {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .contact {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 28px;
+    margin-top: 30px;
+    font-size: 13px;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+  }
+  @media (max-width: 860px) {
+    .about-grid {
+      grid-template-columns: 1fr;
+    }
   }
 </style>

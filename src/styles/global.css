@@ -2,6 +2,7 @@
   --bg: #000;
   --fg: #f2f2ee;
   --muted: #8a8a86;
+  --text-soft: #d2d2cd;
   --line: rgba(255, 255, 255, 0.12);
   --sans: "Geist Variable", system-ui, sans-serif;
   --mono: "Geist Mono Variable", ui-monospace, monospace;
@@ -95,5 +96,78 @@ a {
   * {
     animation: none !important;
     transition: none !important;
+  }
+}
+
+/* ---------- glowing underline (same look as the cursor trail) ----------
+   A thin streak under the text that fades in from the left and ends in a
+   small glowing dot. Hover (links) stretches it across the whole text. */
+.glow {
+  position: relative;
+  display: inline-block;
+  color: var(--text-soft);
+  text-decoration: none;
+  padding-bottom: 2px;
+  transition: color 0.25s;
+}
+.glow::after,
+.glow::before {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  transition:
+    transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1),
+    opacity 0.3s;
+}
+.glow::after {
+  left: 0;
+  right: 0;
+  bottom: -5px;
+  height: 1px;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0), rgba(255, 255, 255, 0.85));
+  filter: drop-shadow(0 0 2px rgba(255, 255, 255, 0.9)) drop-shadow(0 0 5px rgba(255, 255, 255, 0.45));
+  transform-origin: right center;
+  transform: scaleX(0.5);
+  opacity: 0.6;
+}
+.glow::before {
+  right: -1px;
+  bottom: -6.5px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow:
+    0 0 4px 1px rgba(255, 255, 255, 0.85),
+    0 0 10px 2px rgba(255, 255, 255, 0.35);
+  opacity: 0.75;
+}
+a.glow:hover,
+a.glow:focus-visible {
+  color: #fff;
+}
+a.glow:hover::after,
+a.glow:focus-visible::after {
+  transform: scaleX(1);
+  opacity: 1;
+}
+a.glow:hover::before,
+a.glow:focus-visible::before {
+  opacity: 1;
+}
+
+.live-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #5be38a;
+  box-shadow: 0 0 6px 1px rgba(91, 227, 138, 0.7);
+  animation: live 2.4s ease-in-out infinite;
+}
+@keyframes live {
+  50% {
+    box-shadow: 0 0 2px 0 rgba(91, 227, 138, 0.4);
+    opacity: 0.65;
   }
 }

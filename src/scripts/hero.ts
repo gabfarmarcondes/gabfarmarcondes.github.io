@@ -35,6 +35,7 @@ const vertex = /* glsl */ `
   uniform vec2 uViewport;  // css px
   uniform float uScrollPx; // window.scrollY
   uniform float uHeroH;    // hero height in px
+  uniform float uDensity;  // < 1 on small screens, where the same dots are packed tighter
   varying vec3 vColor;
   varying float vAlpha;
 
@@ -105,7 +106,7 @@ const vertex = /* glsl */ `
     float isFocus = (o > 0 && abs(float(o) - uFocus) < 0.5) ? 1.0 : 0.0;
     // spread out, the dots become a faint background so text stays readable
     vAlpha = mix(1.0, mix(0.13, 1.0, isFocus), uFocusAmt)
-           * mix(1.0, 0.3 + 0.2 * r3 + 0.5 * near, k)
+           * mix(1.0, (0.3 + 0.2 * r3) * uDensity + 0.5 * near, k)
            * min(1.0, uIntro * 2.5);
 
     float s = (aEdge > 0.5 ? 2.8 : 2.5) * (o > 0 ? 1.2 : 1.0) * (1.0 + 0.45 * h) * (1.0 + 0.4 * near);
@@ -174,6 +175,7 @@ export function initHero(root: HTMLElement) {
     uViewport: { value: new THREE.Vector2(1, 1) },
     uScrollPx: { value: 0 },
     uHeroH: { value: 1 },
+    uDensity: { value: 1 },
     uPixelRatio: { value: 1 },
     uZoom: { value: 1 },
     uMotion: { value: reduced ? 0 : 1 },
@@ -207,6 +209,7 @@ export function initHero(root: HTMLElement) {
     heroH = root.clientHeight;
     uniforms.uViewport.value.set(W, H);
     uniforms.uHeroH.value = heroH;
+    uniforms.uDensity.value = Math.min(1, Math.max(0.45, Math.sqrt((W * H) / (1280 * 800))));
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     renderer.setPixelRatio(dpr);
     renderer.setSize(W, H, false);

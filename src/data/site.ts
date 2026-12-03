@@ -1,0 +1,12 @@
+// Personal links and contact. Leave email / cv undefined to hide them.
+// cv: put the PDF in public/ (e.g. public/cv.pdf) and set cv: "/cv.pdf".
+
+export const site = {
+  name: "Gabriel Farias",
+  fullName: "Gabriel Farias Marcondes",
+  openTo: "Open to ML internships",
+  email: undefined as string | undefined,
+  cv: undefined as string | undefined,
+  github: "https://github.com/gabfarmarcondes",
+  linkedin: "https://www.linkedin.com/in/gabfariasmarcondes",
+};
