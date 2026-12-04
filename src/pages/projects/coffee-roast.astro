@@ -1,0 +1,418 @@
+---
+// Coffee roast page: dotted beans of the four roast levels.
+import Base from "../../layouts/Base.astro";
+import "../../styles/project.css";
+import { projects } from "../../data/projects";
+import beans from "../../data/beans.json";
+
+const p = projects.find((x) => x.slug === "coffee-roast")!;
+const classes = (beans.classes as { name: string; color: string }[]).map((c) => c.name);
+const chip: Record<string, string> = { Green: "#a6a46a", Light: "#d2aa5a", Medium: "#9a6c3c", Dark: "#5c4636" };
+
+const shortcuts = [
+  { test: "Background only (original photo)", what: "6 numbers from the paper around the bean", acc: 60.4, sd: 3.1, chance: 25, kind: "shortcut" },
+  { test: "Background only (light-normalised)", what: "the same, after correcting the lighting", acc: 53.9, sd: 2.6, chance: 25, kind: "shortcut" },
+  { test: "Shape only", what: "11 numbers from the silhouette, no colour", acc: 49.0, sd: 2.7, chance: 25, kind: "shortcut" },
+  { test: "Bean colour (original)", what: "16 numbers from the bean's colour: the legitimate cue", acc: 98.9, sd: 0.7, chance: 25, kind: "ref" },
+  { test: "Bean colour (normalised)", what: "the same, after correcting the lighting", acc: 99.0, sd: 0.5, chance: 25, kind: "ref" },
+  { test: "Shape: Green × Light", what: "same origin", acc: 70.9, sd: 4.7, chance: 50, kind: "pair" },
+  { test: "Shape: Light × Medium", what: "different origins", acc: 69.6, sd: 4.0, chance: 50, kind: "pair" },
+  { test: "Shape: Medium × Dark", what: "different origins", acc: 63.6, sd: 3.0, chance: 50, kind: "pair" },
+];
+const steps = [
+  { s: "Duplicate audit and grouped folds", done: true },
+  { s: "Bean mask (U²-Net) and lighting normalisation", done: true },
+  { s: "Shortcut tests: background, shape, pairs", done: true },
+  { s: "Frozen backbones on 4 versions of each image", done: true },
+  { s: "Same bean photographed twice (DINOv2 + SIFT/RANSAC)", done: true },
+  { s: "Classification under 3 protocols", done: true },
+  { s: "Early and late fusion, Wilcoxon tests", done: true },
+  { s: "Augmentation and robustness", done: false },
+  { s: "Metrics and statistics", done: false },
+  { s: "t-SNE and Grad-CAM", done: false },
+];
+---
+
+<Base title={`${p.title} — Gabriel Farias`} description={p.short}>
+  <canvas class="dots" aria-hidden="true"></canvas>
+
+  <main class="pp coffee" style="--accent:#d9a066">
+    <section class="hero">
+      <canvas class="field" aria-hidden="true"></canvas>
+      <nav class="topbar mono">
+        <a class="glow" href="/#projects">← All projects</a>
+        <a class="glow" href={p.repo} target="_blank" rel="noopener">Code on GitHub ↗</a>
+      </nav>
+
+      <div class="hero-grid">
+        <div class="hero-text">
+          <p class="kicker mono">Computer vision · Article <span class="status wip">in progress</span></p>
+          <h1 style={`view-transition-name: title-${p.slug}`}>{p.title}</h1>
+          <p class="lead">
+            What does a roast classifier actually learn from a photo of a coffee bean: the bean, or shortcuts like the
+            paper behind it, its shape and where the coffee came from?
+          </p>
+          <div class="roasts" role="group" aria-label="Roast level">
+            {classes.map((c, k) => <button class="mono" data-k={k} style={`--c:${chip[c]}`}><i />{c}</button>)}
+          </div>
+          <p class="class-text"></p>
+        </div>
+        <div class="stage" aria-hidden="true"></div>
+      </div>
+      <p class="hero-note mono">Each bean is drawn from one real photo of its class. Background: beans of all four roasts.</p>
+    </section>
+
+    <section class="block">
+      <p class="block-kicker mono">01 · Audit before anything</p>
+      <div class="audit">
+        <p class="stat"><b>400</b><span>of the 400 images in the official test split are exact copies of training images.</span></p>
+        <div>
+          <p class="body" style="margin-top:0">
+            The Coffee Bean Dataset (224×224) ships with a train/test split in which every test photo also appears in
+            training, so any score on it is inflated. After removing 406 exact copies and two near-duplicates, 1,194 unique
+            images remain: 299 Green, 300 Light, 300 Medium and 295 Dark.
+          </p>
+          <p class="body">
+            Copies can also hide as the same bean photographed again, rotated or under other light. Candidate pairs come
+            from DINOv2 similarity and are confirmed when SIFT keypoints on the bean agree on one rotation, shift and zoom
+            (RANSAC). The threshold is set from pairs of different classes, which are certainly different beans. Every
+            copy and every repeated bean stays on the same side of 15 grouped splits (3 × 5 folds).
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <section class="block">
+      <p class="block-kicker mono">02 · Shortcut tests</p>
+      <p class="big" style="margin-bottom:28px">With the bean hidden, the paper behind it still predicts the roast.</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Test (logistic regression)</th><th>Uses</th><th>Accuracy · 15 splits</th></tr></thead>
+          <tbody>
+            {
+              shortcuts.map((r) => (
+                <tr class:list={[r.kind]}>
+                  <td>{r.test}</td>
+                  <td class="what">{r.what}</td>
+                  <td class="barcell">
+                    <span class="acc">
+                      <span class="track"><i style={`--w:${r.acc}`} /><em style={`--c:${r.chance}`} title={`chance ${r.chance}%`} /></span>
+                      <span class="mono">{r.acc.toFixed(1)}%<span class="sd"> ± {r.sd}</span></span>
+                    </span>
+                  </td>
+                </tr>
+              ))
+            }
+          </tbody>
+        </table>
+      </div>
+      <p class="note">The white tick on each bar is chance: 25% for four classes, 50% for the two-class shape pairs.</p>
+      <p class="callout">
+        The paper alone gets 60%, more than twice chance, and the silhouette alone 49%, so both carry information a
+        model could lean on. The bean's own colour reaches 99%: the task is mostly colour, and the shortcuts are real. The
+        shape test between Green and Light, which share an origin, separates them as well as pairs from different origins.
+      </p>
+    </section>
+
+    <section class="block two-col">
+      <p class="block-kicker mono">03 · Pipeline</p>
+      <div>
+        <p class="body" style="margin-top:0">
+          The bean is cut out with U²-Net. A colour threshold worked for Green and Light but failed for Medium and Dark,
+          where the contact shadow is as dark as the bean, and a mask that includes the shadow would add a fake shape cue.
+          Each photo then exists in four versions: original, lighting-normalised, bean on pure white, and background only,
+          where a fixed-size disc around the bean is filled with the paper.
+        </p>
+        <p class="body">
+          Frozen ResNet50, ConvNeXt-T and DINOv2-S extract features from every version, classified by logistic regression,
+          k-NN, random forest and an ordinal model. Three protocols are compared: the grouped splits, the same splits
+          without grouping repeated beans (to measure that leak), and the official split (to show the inflated number).
+          Colour and deep features are then fused early and late, with Wilcoxon tests over the 15 splits.
+        </p>
+      </div>
+    </section>
+
+    <section class="block two-col">
+      <p class="block-kicker mono">04 · Status</p>
+      <ul class="checklist mono">
+        {steps.map((s) => <li class:list={[{ done: s.done }]}>{s.s}</li>)}
+      </ul>
+    </section>
+
+    <p class="credits mono">Written as an article for the Computer on the Beach conference. Results of the classification and fusion stages will be added when the article is closed.</p>
+    <footer class="end mono">
+      <a class="glow" href={p.repo} target="_blank" rel="noopener">Code and method on GitHub ↗</a>
+      <a class="glow" href="/#projects">← All projects</a>
+    </footer>
+  </main>
+</Base>
+
+<script>
+  import { initCoffee, initBeanField } from "../../scripts/coffee";
+  const descriptions: Record<string, string> = {
+    Green: "Green: unroasted. Shares its origin with Light.",
+    Light: "Light: the first roast level. Same origin as Green.",
+    Medium: "Medium: from a different coffee than Light.",
+    Dark: "Dark: the longest roast, from yet another coffee than Medium.",
+  };
+  initBeanField(document.querySelector<HTMLCanvasElement>(".field")!);
+  try {
+    initCoffee({
+      canvas: document.querySelector<HTMLCanvasElement>("canvas.dots")!,
+      stage: document.querySelector<HTMLElement>(".stage")!,
+      buttons: document.querySelectorAll<HTMLButtonElement>("[data-k]"),
+      classText: document.querySelector<HTMLElement>(".class-text")!,
+      descriptions,
+    });
+  } catch (err) {
+    console.warn("WebGL unavailable", err);
+    document.documentElement.classList.add("no-webgl");
+  }
+</script>
+
+<style>
+  .dots {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100vh;
+    z-index: 1;
+    pointer-events: none;
+  }
+  .coffee {
+    position: relative;
+    z-index: 3;
+  }
+  .hero {
+    position: relative;
+    min-height: 90vh;
+    padding: 0 clamp(20px, 5vw, 72px) 20px;
+    display: flex;
+    flex-direction: column;
+  }
+  .field {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: -1;
+    filter: blur(2.2px);
+    opacity: 0.55;
+    pointer-events: none;
+    /* keep the space behind the big bean clear, fade out at the bottom */
+    mask-image: radial-gradient(circle at 71% 52%, transparent 0 20%, #000 32%), linear-gradient(180deg, #000 70%, transparent);
+    mask-composite: intersect;
+  }
+  @media (max-width: 900px) {
+    .field {
+      mask-image: radial-gradient(circle at 50% 30%, transparent 0 22%, #000 36%), linear-gradient(180deg, #000 70%, transparent);
+    }
+  }
+  .topbar {
+    display: flex;
+    justify-content: space-between;
+    padding: 20px 0;
+    font-size: 13px;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+  }
+  .hero-grid {
+    flex: 1;
+    display: grid;
+    grid-template-columns: minmax(300px, 0.9fr) 1.1fr;
+    gap: 24px;
+    align-items: center;
+  }
+  .stage {
+    height: min(68vh, 620px);
+    min-height: 380px;
+  }
+  .kicker {
+    display: flex;
+    gap: 16px;
+    align-items: center;
+    margin: 0 0 16px;
+    font-size: 12px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--accent);
+  }
+  h1 {
+    margin: 0;
+    font-size: clamp(38px, 4.8vw, 74px);
+    font-weight: 500;
+    letter-spacing: -0.045em;
+    line-height: 0.97;
+  }
+  .lead {
+    margin: 22px 0 0;
+    max-width: 44ch;
+    font-size: 17px;
+    line-height: 1.55;
+    color: #cfcfca;
+    text-shadow: 0 0 18px #000;
+  }
+  .roasts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 30px;
+  }
+  .roasts button {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 14px;
+    background: rgba(0, 0, 0, 0.5);
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    color: var(--muted);
+    font-size: 12px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    transition: color 0.2s, border-color 0.2s;
+  }
+  .roasts i {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--c);
+    box-shadow: 0 0 8px var(--c);
+  }
+  .roasts button:hover {
+    color: var(--fg);
+  }
+  .roasts button:global(.is-on) {
+    color: var(--fg);
+    border-color: var(--c);
+    background: rgba(0, 0, 0, 0.7);
+  }
+  .class-text {
+    min-height: 1.6em;
+    margin: 14px 0 0;
+    font-size: 14px;
+    color: #cfcfca;
+  }
+  .hero-note {
+    margin: 0;
+    font-size: 11px;
+    letter-spacing: 0.04em;
+    color: #6a6a65;
+  }
+
+  .audit {
+    display: grid;
+    grid-template-columns: 0.8fr 1.2fr;
+    gap: clamp(24px, 5vw, 72px);
+    align-items: start;
+  }
+  .stat {
+    margin: 0;
+    display: grid;
+    gap: 10px;
+  }
+  .stat b {
+    font-size: clamp(64px, 9vw, 128px);
+    font-weight: 500;
+    letter-spacing: -0.05em;
+    line-height: 0.9;
+    color: var(--accent);
+  }
+  .stat span {
+    max-width: 26ch;
+    font-size: 17px;
+    line-height: 1.45;
+  }
+
+  td.what {
+    white-space: normal;
+    color: var(--muted);
+    font-size: 14px;
+  }
+  td.barcell {
+    width: 38%;
+  }
+  .acc {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .track {
+    position: relative;
+    flex: 1;
+    height: 6px;
+    border-radius: 3px;
+    background: rgba(255, 255, 255, 0.06);
+  }
+  .track i {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: calc(var(--w) * 1%);
+    border-radius: 3px;
+    background: linear-gradient(90deg, rgba(217, 160, 102, 0.2), var(--accent));
+    box-shadow: 0 0 8px rgba(217, 160, 102, 0.45);
+  }
+  tr.ref .track i {
+    background: linear-gradient(90deg, rgba(91, 227, 138, 0.2), #5be38a);
+    box-shadow: 0 0 8px rgba(91, 227, 138, 0.4);
+  }
+  .track em {
+    position: absolute;
+    left: calc(var(--c) * 1%);
+    top: -4px;
+    bottom: -4px;
+    width: 1.5px;
+    background: #fff;
+  }
+  .sd {
+    color: #6a6a65;
+    font-size: 12px;
+  }
+  .callout {
+    margin-top: 22px;
+  }
+
+  .checklist {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 10px;
+    font-size: 13px;
+    color: var(--muted);
+  }
+  .checklist li::before {
+    content: "";
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    margin-right: 12px;
+    border: 1px solid var(--muted);
+    border-radius: 50%;
+    vertical-align: 1px;
+  }
+  .checklist li.done {
+    color: var(--fg);
+  }
+  .checklist li.done::before {
+    background: #5be38a;
+    border-color: #5be38a;
+    box-shadow: 0 0 6px rgba(91, 227, 138, 0.7);
+  }
+
+  @media (max-width: 900px) {
+    .hero-grid {
+      grid-template-columns: 1fr;
+    }
+    .stage {
+      order: -1;
+      height: 52vh;
+      min-height: 320px;
+    }
+    .audit {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>
