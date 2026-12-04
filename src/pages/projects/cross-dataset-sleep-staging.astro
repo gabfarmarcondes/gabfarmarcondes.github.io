@@ -1,0 +1,837 @@
+---
+// Thesis page: Cross-Dataset Sleep Staging. Custom page (the generic
+// template in [slug].astro skips this slug).
+import Base from "../../layouts/Base.astro";
+import { projects } from "../../data/projects";
+import { channels, datasetsTable, datasetColor, expA, expB, expC } from "../../data/tcc";
+
+const p = projects.find((x) => x.slug === "cross-dataset-sleep-staging")!;
+const MAX_DIFF = 20; // scale of the difference bars, in points
+const bar = (d: number) => `--w:${Math.min(1, Math.abs(d) / MAX_DIFF) * 100}%`;
+const fmt = (d: number) => (d > 0 ? "+" : d < 0 ? "−" : "") + Math.abs(d).toFixed(1);
+---
+
+<Base title={`${p.title} — Gabriel Farias`} description={p.short}>
+  <canvas class="dots" aria-hidden="true"></canvas>
+  <svg class="elec-layer"></svg>
+
+  <main class="tcc">
+    <section class="hero">
+      <nav class="topbar mono">
+        <a class="glow" href="/#projects">← All projects</a>
+        <a class="glow" href={p.repo} target="_blank" rel="noopener">Code on GitHub ↗</a>
+      </nav>
+
+      <div class="hero-grid">
+        <div class="hero-text">
+          <p class="kicker mono">
+            EEG · Undergraduate thesis
+            <span class="status wip">in progress</span>
+          </p>
+          <h1 style={`view-transition-name: title-${p.slug}`}>{p.title}</h1>
+          <div class="swap">
+            <p class="lead">
+              Sleep staging models trained on one dataset lose accuracy on another. This thesis measures how much, across
+              three public datasets, and whether unsupervised domain adaptation can win it back.
+            </p>
+            <div class="tooltip" role="status"><canvas></canvas></div>
+          </div>
+
+          <div class="channels">
+            <p class="label mono">EEG channels</p>
+            {
+              channels.map((c) => (
+                <button class="channel" data-channel={c.id} style={`--c:${c.color}`}>
+                  <i aria-hidden="true" />
+                  <span class="channel-name">{c.name}</span>
+                  <span class="channel-ds mono">{c.datasets.map((d) => d.name.split(" ")[0]).join(" · ")}</span>
+                </button>
+              ))
+            }
+            <p class="hint mono">Hover an electrode on the head</p>
+          </div>
+        </div>
+        <div class="stage" aria-hidden="true"></div>
+      </div>
+    </section>
+
+    <section class="block two-col">
+      <p class="block-kicker mono">01 · Problem</p>
+      <div>
+        <p class="big">A model that scores sleep well on the recordings it learned from can fail on recordings from another hospital.</p>
+        <p class="body">
+          Different hardware, electrode montages, sampling rates and patient populations change the EEG signal, and
+          performance drops. This is domain shift. The thesis measures how large the drop is between three public
+          datasets, how much of it unsupervised domain adaptation recovers, and at what computational cost.
+        </p>
+      </div>
+    </section>
+
+    <section class="block">
+      <p class="block-kicker mono">02 · Setup</p>
+      <dl class="facts">
+        <div><dt class="mono">Model</dt><dd>TinySleepNet (CNN + LSTM), reimplemented in PyTorch</dd></div>
+        <div><dt class="mono">Input</dt><dd>Single-channel EEG, resampled to 100 Hz, 30-second epochs</dd></div>
+        <div><dt class="mono">Scenarios</dt><dd>3 within-dataset references and 6 source → target pairs</dd></div>
+        <div><dt class="mono">Splits</dt><dd>By subject; target test subjects are fixed and never used for adaptation</dd></div>
+        <div><dt class="mono">Model selection</dt><dd>Source validation data only, no target labels</dd></div>
+        <div><dt class="mono">Metrics</dt><dd>Macro-F1 (primary), per-stage F1, accuracy, Cohen's κ, 3 seeds (mean ± std)</dd></div>
+      </dl>
+    </section>
+
+    <section class="block">
+      <p class="block-kicker mono">03 · Datasets</p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Dataset</th><th>Channel</th><th class="num">Sampling</th><th>Subjects</th><th>Labels</th></tr>
+          </thead>
+          <tbody>
+            {
+              datasetsTable.map((d) => (
+                <tr>
+                  <td><span class="ds" style={`--c:${datasetColor[d.short]}`}>{d.name}</span><span class="sub mono">{d.source}</span></td>
+                  <td class="mono">{d.channel}</td>
+                  <td class="num mono">{d.rate}</td>
+                  <td>{d.subjects}</td>
+                  <td class="mono">{d.labels}</td>
+                </tr>
+              ))
+            }
+          </tbody>
+        </table>
+      </div>
+      <p class="note">All recordings are resampled to 100 Hz. Sleep-EDF keeps 30 minutes of wake before and after the sleep period, as in DeepSleepNet and TinySleepNet.</p>
+    </section>
+
+    <section class="block">
+      <p class="block-kicker mono">04 · Results</p>
+      <p class="big small">First stage of the thesis, before any adaptation. Mean ± standard deviation over 3 seeds, in %.</p>
+
+      <h2>A · Baseline within Sleep-EDF-20</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Model</th><th class="num">Accuracy</th><th class="num">Macro-F1</th><th class="num">Cohen's κ</th></tr>
+          </thead>
+          <tbody>
+            {
+              expA.map((r) => (
+                <tr class:list={[{ best: r.best, ref: r.reference }]}>
+                  <td>{r.model}</td>
+                  <td class="num mono">{r.acc}</td>
+                  <td class="num mono">{r.f1}{r.sd && <span class="sd"> ± {r.sd}</span>}</td>
+                  <td class="num mono">{r.kappa}</td>
+                </tr>
+              ))
+            }
+          </tbody>
+        </table>
+      </div>
+      <p class="note">
+        The reimplementation is 2.1 points of macro-F1 below the paper, inside the 5-point acceptance margin set before
+        training. Run by run, the LSTM is better in 14 of 15 runs (+4.3 points on average).
+      </p>
+
+      <h2>B · Cross-dataset, no adaptation <span class="mono">macro-F1</span></h2>
+      <div class="table-wrap">
+        <table class="diff-table">
+          <thead>
+            <tr><th>Train → test</th><th class="num">Within test dataset</th><th class="num">Cross-dataset</th><th class="diff-h">Difference</th></tr>
+          </thead>
+          <tbody>
+            {
+              expB.map((r) => (
+                <tr>
+                  <td class="pair">
+                    <span class="ds" style={`--c:${datasetColor[r.from]}`}>{r.from}</span>
+                    <span class="arrow">→</span>
+                    <span class="ds" style={`--c:${datasetColor[r.to]}`}>{r.to}</span>
+                  </td>
+                  <td class="num mono">{r.ref}<span class="sd"> ± {r.refSd}</span></td>
+                  <td class="num mono">{r.cross}<span class="sd"> ± {r.crossSd}</span></td>
+                  <td class="diff">
+                    <span class={`bar ${r.diff < 0 ? "neg" : "pos"}`} style={bar(r.diff)} />
+                    <span class="mono">{fmt(r.diff)}</span>
+                  </td>
+                </tr>
+              ))
+            }
+          </tbody>
+        </table>
+      </div>
+      <p class="callout">
+        Every pair with <b style="--c:#8fd3ff">Sleep-EDF (Fpz–Cz)</b> loses 6 to 18 points. <b style="--c:#f5c76b">ISRUC and HMC</b>,
+        both recorded at C3, transfer to each other without loss, as hypothesized before training.
+      </p>
+      <p class="note">One run of the HMC reference (fold 2, seed 0) stopped early; without it, that reference is 73.8%.</p>
+
+      <h2>C · Band-pass filter ablation <span class="mono">0.3–35 Hz · macro-F1</span></h2>
+      <div class="table-wrap">
+        <table class="diff-table">
+          <thead>
+            <tr><th>Scenario</th><th class="num">Filtered</th><th class="num">Unfiltered</th><th class="diff-h">Difference</th></tr>
+          </thead>
+          <tbody>
+            {
+              expC.map((r) => (
+                <tr>
+                  <td class="pair">
+                    <span class="ds" style={`--c:${datasetColor[r.from]}`}>{r.from}</span>
+                    {r.to ? (
+                      <>
+                        <span class="arrow">→</span>
+                        <span class="ds" style={`--c:${datasetColor[r.to]}`}>{r.to}</span>
+                      </>
+                    ) : (
+                      <span class="sub mono">within</span>
+                    )}
+                  </td>
+                  <td class="num mono">{r.filtered}<span class="sd"> ± {r.fSd}</span></td>
+                  <td class="num mono">{r.raw}<span class="sd"> ± {r.rSd}</span></td>
+                  <td class="diff">
+                    <span class={`bar ${r.diff < 0 ? "neg" : "pos"}`} style={bar(r.diff)} />
+                    <span class="mono">{fmt(r.diff)}{r.diffSd && <span class="sd"> ± {r.diffSd}</span>}</span>
+                  </td>
+                </tr>
+              ))
+            }
+          </tbody>
+        </table>
+      </div>
+      <p class="note">
+        Within Sleep-EDF the filter barely matters. Across datasets it helps and makes results more stable across seeds,
+        most of all when the target is HMC, the dataset with the most power below 0.3 Hz. Without the filter, N3 F1 on HMC
+        falls from 63.1% to 38.9%.
+      </p>
+    </section>
+
+    <section class="block two-col">
+      <p class="block-kicker mono">05 · Next</p>
+      <div>
+        <p class="big">Domain adaptation, on the same six pairs.</p>
+        <p class="body">
+          DANN (feature alignment) and a joint feature–label alignment method will be compared against the source-only
+          baseline above, reporting the generalization gain next to its cost in parameters, training time and inference time.
+        </p>
+        <ul class="checklist mono">
+          <li class="done">Data loading and preprocessing pipeline</li>
+          <li class="done">Baseline reproduction within dataset</li>
+          <li class="done">Cross-dataset evaluation without adaptation</li>
+          <li class="done">Band-pass filter ablation</li>
+          <li>Domain adaptation and benchmark</li>
+        </ul>
+      </div>
+    </section>
+
+    <footer class="end mono">
+      <a class="glow" href={p.repo} target="_blank" rel="noopener">Code, configs and reproduction steps on GitHub ↗</a>
+      <a class="glow" href="/#projects">← All projects</a>
+    </footer>
+  </main>
+</Base>
+
+<script>
+  import { initBrain, drawStaticBrain } from "../../scripts/brain";
+  const canvas = document.querySelector<HTMLCanvasElement>("canvas.dots")!;
+  const stage = document.querySelector<HTMLElement>(".stage")!;
+  try {
+    initBrain({
+      canvas,
+      stage,
+      overlay: document.querySelector<SVGSVGElement>(".elec-layer")!,
+      tooltip: document.querySelector<HTMLElement>(".tooltip")!,
+      triggers: document.querySelectorAll<HTMLElement>(".channel[data-channel]"),
+    });
+  } catch (err) {
+    console.warn("WebGL unavailable, showing static brain", err);
+    document.documentElement.classList.add("no-webgl");
+    drawStaticBrain(canvas, stage);
+  }
+</script>
+
+<style>
+  .dots {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100vh;
+    z-index: 1;
+    pointer-events: none;
+  }
+  .elec-layer {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100vh;
+    z-index: 4;
+    pointer-events: none;
+    overflow: visible;
+  }
+  :global(.no-webgl) .elec-layer,
+  :global(.no-webgl) .channels .hint {
+    display: none;
+  }
+  .elec-layer :global(.deriv) {
+    stroke: var(--c);
+    stroke-width: 1;
+    stroke-dasharray: 2 6;
+    opacity: 0.35;
+    animation: flow 1.6s linear infinite;
+    transition: opacity 0.3s, stroke-width 0.3s;
+  }
+  .elec-layer :global(.deriv.is-on) {
+    opacity: 1;
+    stroke-width: 1.6;
+    filter: drop-shadow(0 0 4px var(--c));
+  }
+  @keyframes flow {
+    to { stroke-dashoffset: -16; }
+  }
+  .elec-layer :global(.elec) {
+    pointer-events: all;
+    cursor: pointer;
+    outline: none;
+  }
+  .elec-layer :global(.elec .hit) {
+    fill: transparent;
+  }
+  .elec-layer :global(.elec .ring) {
+    fill: rgba(0, 0, 0, 0.55);
+    stroke: var(--c);
+    stroke-width: 1.2;
+    transition: r 0.3s;
+  }
+  .elec-layer :global(.elec .core) {
+    fill: var(--c);
+    filter: drop-shadow(0 0 4px var(--c));
+  }
+  .elec-layer :global(.elec .pulse) {
+    fill: none;
+    stroke: var(--c);
+    stroke-width: 1;
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: ping 2.6s ease-out infinite;
+  }
+  @keyframes ping {
+    0% { transform: scale(1); opacity: 0.7; }
+    100% { transform: scale(2.6); opacity: 0; }
+  }
+  .elec-layer :global(.elec text) {
+    fill: #f2f2ee;
+    font: 500 12px var(--mono);
+    letter-spacing: 0.06em;
+    paint-order: stroke;
+    stroke: #000;
+    stroke-width: 4px;
+  }
+  .elec-layer :global(.elec.is-on .ring),
+  .elec-layer :global(.elec:focus-visible .ring) {
+    r: 12;
+    stroke-width: 1.6;
+  }
+
+  /* the intro paragraph and the channel details share one slot */
+  .swap {
+    display: grid;
+    margin-top: 24px;
+    max-width: 480px;
+  }
+  .swap > * {
+    grid-area: 1 / 1;
+  }
+  .swap .lead {
+    transition: opacity 0.3s, transform 0.4s;
+  }
+  .swap:global(.is-detail) .lead {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  @media (min-width: 901px) {
+    .swap {
+      min-height: 268px;
+    }
+  }
+  .tooltip {
+    align-self: start;
+    z-index: 6;
+    padding: 16px 18px 14px;
+    background: rgba(6, 6, 6, 0.94);
+    backdrop-filter: blur(10px);
+    border: 1px solid var(--line);
+    border-top: 1px solid var(--c, #fff);
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.2s;
+  }
+  .tooltip:global(.is-open) {
+    opacity: 1;
+  }
+  @media (max-width: 900px) {
+    .tooltip {
+      position: fixed;
+      left: 12px;
+      right: 12px;
+      bottom: 12px;
+    }
+  }
+  .tooltip :global(.tt-elec) {
+    margin: 0;
+    font-size: 12px;
+    letter-spacing: 0.1em;
+    color: var(--c);
+  }
+  .tooltip :global(.tt-place) {
+    margin: 4px 0 12px;
+    font-size: 13px;
+    line-height: 1.45;
+    color: #bdbdb8;
+  }
+  .tooltip :global(.tt-channel) {
+    margin: 0 0 8px;
+    font-size: 22px;
+    letter-spacing: -0.02em;
+  }
+  .tooltip :global(.tt-channel span) {
+    display: block;
+    font-size: 10.5px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 2px;
+  }
+  .tooltip :global(.tt-datasets) {
+    list-style: none;
+    margin: 0 0 10px;
+    padding: 0;
+    display: grid;
+    gap: 4px;
+  }
+  .tooltip :global(.tt-datasets li) {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 4px 10px;
+    font-size: 14px;
+  }
+  .tooltip :global(.tt-datasets b) {
+    font-weight: 500;
+    color: var(--c);
+  }
+  .tooltip :global(.tt-datasets span) {
+    font-size: 11px;
+    color: var(--muted);
+  }
+  .tooltip :global(.tt-text) {
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.5;
+    color: #cfcfca;
+  }
+  .tooltip canvas {
+    display: block;
+    width: 100%;
+    height: 34px;
+    margin-top: 10px;
+    border-left: 1px solid var(--c, #fff);
+  }
+
+  /* ---------- page ---------- */
+  .tcc {
+    position: relative;
+    z-index: 3;
+  }
+  .hero {
+    position: relative;
+    min-height: 100svh;
+    padding: 0 clamp(20px, 5vw, 72px);
+    display: flex;
+    flex-direction: column;
+  }
+  .topbar {
+    display: flex;
+    justify-content: space-between;
+    padding: 20px 0;
+    font-size: 13px;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+  }
+  .hero-grid {
+    flex: 1;
+    display: grid;
+    grid-template-columns: minmax(320px, 0.9fr) 1.1fr;
+    align-items: center;
+    gap: 24px;
+  }
+  .stage {
+    height: min(78vh, 760px);
+    min-height: 420px;
+  }
+  .kicker {
+    display: flex;
+    gap: 16px;
+    align-items: center;
+    margin: 0 0 18px;
+    font-size: 12px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: #ff8fb4;
+  }
+  h1 {
+    margin: 0;
+    font-size: clamp(44px, 5.6vw, 88px);
+    font-weight: 500;
+    letter-spacing: -0.05em;
+    line-height: 0.95;
+  }
+  .lead {
+    margin: 0;
+    max-width: 46ch;
+    font-size: 18px;
+    line-height: 1.55;
+    color: #bdbdb8;
+  }
+  .channels {
+    margin-top: 28px;
+    display: grid;
+    gap: 8px;
+    max-width: 480px;
+  }
+  .label {
+    margin: 0 0 4px;
+    font-size: 11px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .channel {
+    display: grid;
+    grid-template-columns: 12px auto 1fr;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 14px;
+    background: rgba(255, 255, 255, 0.02);
+    border: 1px solid var(--line);
+    color: var(--fg);
+    font: inherit;
+    text-align: left;
+    transition: border-color 0.25s, background 0.25s;
+  }
+  .channel i {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--c);
+    box-shadow: 0 0 8px var(--c);
+  }
+  .channel-name {
+    font-size: 17px;
+    letter-spacing: -0.01em;
+  }
+  .channel-ds {
+    justify-self: end;
+    font-size: 11px;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+  }
+  .channel:global(.is-on),
+  .channel:hover {
+    border-color: var(--c);
+    background: rgba(255, 255, 255, 0.04);
+  }
+  .hint {
+    margin: 8px 0 0;
+    font-size: 11.5px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: #6a6a65;
+  }
+
+  .block {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: clamp(60px, 10vh, 110px) clamp(20px, 5vw, 72px) 0;
+  }
+  .two-col {
+    display: grid;
+    grid-template-columns: 220px 1fr;
+    gap: 24px;
+  }
+  .block-kicker {
+    margin: 0 0 24px;
+    font-size: 12px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: #ff8fb4;
+  }
+  .big {
+    margin: 0;
+    font-size: clamp(26px, 3vw, 40px);
+    line-height: 1.18;
+    letter-spacing: -0.03em;
+    max-width: 30ch;
+  }
+  .big.small {
+    font-size: clamp(20px, 2vw, 26px);
+    max-width: 50ch;
+    color: #cfcfca;
+  }
+  .body {
+    margin: 22px 0 0;
+    max-width: 62ch;
+    font-size: 16px;
+    line-height: 1.65;
+    color: #bdbdb8;
+  }
+  .note {
+    margin: 14px 0 0;
+    max-width: 75ch;
+    font-size: 14px;
+    line-height: 1.6;
+    color: var(--muted);
+  }
+  h2 {
+    margin: 56px 0 16px;
+    font-size: 22px;
+    font-weight: 500;
+    letter-spacing: -0.02em;
+  }
+  h2 .mono {
+    margin-left: 10px;
+    font-size: 11px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--muted);
+    font-weight: 400;
+  }
+
+  .facts {
+    margin: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    border-top: 1px solid var(--line);
+    border-left: 1px solid var(--line);
+  }
+  .facts div {
+    padding: 18px 20px 20px;
+    border-right: 1px solid var(--line);
+    border-bottom: 1px solid var(--line);
+    background: rgba(0, 0, 0, 0.55);
+  }
+  .facts dt {
+    font-size: 11px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .facts dd {
+    margin: 8px 0 0;
+    font-size: 15px;
+    line-height: 1.5;
+  }
+
+  /* ---------- tables ---------- */
+  .table-wrap {
+    overflow-x: auto;
+    border-top: 1px solid rgba(255, 255, 255, 0.35);
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    background: rgba(0, 0, 0, 0.6);
+    font-size: 15px;
+  }
+  th {
+    padding: 12px 16px;
+    font: 400 11px var(--mono);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--muted);
+    text-align: left;
+    border-bottom: 1px solid var(--line);
+    white-space: nowrap;
+  }
+  td {
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--line);
+    white-space: nowrap;
+  }
+  tbody tr {
+    transition: background 0.2s;
+  }
+  tbody tr:hover {
+    background: rgba(255, 255, 255, 0.04);
+  }
+  .num {
+    text-align: right;
+  }
+  td.mono,
+  td .mono {
+    font-size: 14px;
+  }
+  .sd {
+    color: #6a6a65;
+    font-size: 12px;
+  }
+  tr.best td:first-child::after {
+    content: "best";
+    margin-left: 10px;
+    padding: 2px 7px;
+    border: 1px solid #ff8fb4;
+    border-radius: 999px;
+    font: 10px var(--mono);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #ff8fb4;
+  }
+  tr.ref td {
+    color: var(--muted);
+    font-style: italic;
+  }
+  .ds {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .ds::before {
+    content: "";
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--c);
+    box-shadow: 0 0 6px var(--c);
+  }
+  .sub {
+    display: block;
+    margin-top: 2px;
+    font-size: 11px;
+    color: #6a6a65;
+  }
+  td.pair .sub {
+    display: inline;
+    margin-left: 10px;
+  }
+  .arrow {
+    margin: 0 10px;
+    color: #6a6a65;
+  }
+
+  /* difference column: diverging bar around a centre line */
+  .diff-h {
+    text-align: center;
+  }
+  td.diff {
+    position: relative;
+    width: 34%;
+    min-width: 240px;
+    text-align: center;
+  }
+  td.diff .bar {
+    position: absolute;
+    top: 50%;
+    height: 6px;
+    margin-top: -3px;
+    width: calc(var(--w) * 0.5);
+    border-radius: 3px;
+  }
+  td.diff::before {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 8px;
+    bottom: 8px;
+    width: 1px;
+    background: rgba(255, 255, 255, 0.25);
+  }
+  td.diff .bar.neg {
+    right: 50%;
+    background: linear-gradient(270deg, rgba(255, 99, 112, 0.25), #ff6370);
+    box-shadow: 0 0 8px rgba(255, 99, 112, 0.45);
+  }
+  td.diff .bar.pos {
+    left: 50%;
+    background: linear-gradient(90deg, rgba(91, 227, 138, 0.25), #5be38a);
+    box-shadow: 0 0 8px rgba(91, 227, 138, 0.45);
+  }
+  td.diff > .mono {
+    position: relative;
+    padding: 2px 8px;
+    background: rgba(0, 0, 0, 0.75);
+    border-radius: 4px;
+  }
+
+  .callout {
+    margin: 22px 0 0;
+    padding: 18px 22px;
+    max-width: 80ch;
+    border-left: 2px solid #ff8fb4;
+    background: rgba(255, 143, 180, 0.06);
+    font-size: 17px;
+    line-height: 1.55;
+  }
+  .callout b {
+    font-weight: 500;
+    color: var(--c);
+  }
+
+  .checklist {
+    list-style: none;
+    margin: 28px 0 0;
+    padding: 0;
+    display: grid;
+    gap: 10px;
+    font-size: 13px;
+    letter-spacing: 0.03em;
+    color: var(--muted);
+  }
+  .checklist li::before {
+    content: "";
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    margin-right: 12px;
+    border: 1px solid var(--muted);
+    border-radius: 50%;
+    vertical-align: 1px;
+  }
+  .checklist li.done {
+    color: var(--fg);
+  }
+  .checklist li.done::before {
+    background: #5be38a;
+    border-color: #5be38a;
+    box-shadow: 0 0 6px rgba(91, 227, 138, 0.7);
+  }
+
+  .end {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 20px;
+    max-width: 1200px;
+    margin: clamp(80px, 12vh, 140px) auto 0;
+    padding: 30px clamp(20px, 5vw, 72px) 40px;
+    border-top: 1px solid var(--line);
+    font-size: 13px;
+    letter-spacing: 0.05em;
+  }
+
+  @media (max-width: 900px) {
+    .hero-grid {
+      grid-template-columns: 1fr;
+    }
+    .stage {
+      order: -1;
+      height: 62vh;
+      min-height: 340px;
+    }
+    .two-col {
+      grid-template-columns: 1fr;
+      gap: 0;
+    }
+    .channels {
+      margin-bottom: 40px;
+    }
+  }
+</style>

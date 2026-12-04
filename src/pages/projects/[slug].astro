@@ -5,7 +5,11 @@ import Base from "../../layouts/Base.astro";
 import { projects, organInfo } from "../../data/projects";
 
 export function getStaticPaths() {
-  return projects.map((p) => ({ params: { slug: p.slug }, props: { project: p } }));
+  // projects that have their own page in this folder
+  const CUSTOM = ["cross-dataset-sleep-staging"];
+  return projects
+    .filter((p) => !CUSTOM.includes(p.slug))
+    .map((p) => ({ params: { slug: p.slug }, props: { project: p } }));
 }
 
 const { project: p } = Astro.props;
