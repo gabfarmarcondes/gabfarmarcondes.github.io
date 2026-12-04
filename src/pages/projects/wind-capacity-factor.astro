@@ -1,0 +1,557 @@
+---
+// Wind capacity factor page: dotted turbine turning with the real daily wind.
+import Base from "../../layouts/Base.astro";
+import "../../styles/project.css";
+import { projects } from "../../data/projects";
+import data from "../../data/wind.json";
+
+const p = projects.find((x) => x.slug === "wind-capacity-factor")!;
+const N = data.fc.length;
+const start = new Date(data.start + "T12:00:00Z");
+const yearOf = (i: number) => new Date(start.getTime() + i * 864e5).getUTCFullYear();
+
+// sparkline of the daily FC (7-day mean), x = day index
+const smooth = data.fc.map((_, i) => {
+  const a = Math.max(0, i - 3), b = Math.min(N, i + 4);
+  return data.fc.slice(a, b).reduce((s, v) => s + v, 0) / (b - a) / 1000;
+});
+const spark = smooth.map((v, i) => `${i},${(100 - (v / 0.7) * 100).toFixed(1)}`).join(" ");
+const yearTicks = [2022, 2023, 2024, 2025, 2026].map((y) => ({
+  y,
+  x: Math.round((Date.UTC(y, 0, 1) - start.getTime()) / 864e5),
+}));
+
+// scatter: FC against wind at 100 m, by year, plus the mean per wind bin
+const years = [2022, 2023, 2024, 2025, 2026];
+const yColor: Record<number, string> = { 2022: "#3f5868", 2023: "#4f7792", 2024: "#6297bb", 2025: "#7cc3ea", 2026: "#ffc46b" };
+const SX = (v: number) => 46 + ((v - 2) / 8) * 500;
+const SY = (v: number) => 310 - (v / 0.7) * 290;
+const dots = data.fc.map((f, i) => ({ x: SX(data.wind[i] / 100), y: SY(f / 1000), c: yColor[yearOf(i)] }));
+const curves = years.map((y) => {
+  const pts: string[] = [];
+  for (let b = 3; b < 9.5; b += 0.5) {
+    const v = data.fc.filter((_, i) => yearOf(i) === y && data.wind[i] / 100 >= b && data.wind[i] / 100 < b + 0.5);
+    if (v.length >= 8) pts.push(`${SX(b + 0.25).toFixed(1)},${SY(v.reduce((s, x) => s + x, 0) / v.length / 1000).toFixed(1)}`);
+  }
+  return { y, c: yColor[y], pts: pts.join(" ") };
+});
+
+const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const monthly = data.monthly.map((v, i) => ({ m: months[i], v, season: i >= 6 && i <= 9 }));
+
+const mae = [
+  { name: "Repeat yesterday's FC", note: "baseline", v: 0.048 },
+  { name: "Ridge, no wind forecast", note: "history, holidays, observed weather", v: 0.042 },
+  { name: "Ridge with the wind forecast", note: "final model", v: 0.025, best: true },
+  { name: "Oracle: real wind of D+1", note: "not a valid model, best-case reference", v: 0.02, oracle: true },
+];
+---
+
+<Base title={`${p.title} — Gabriel Farias`} description={p.short}>
+  <canvas class="gusts" aria-hidden="true"></canvas>
+  <canvas class="dots" aria-hidden="true"></canvas>
+
+  <main class="pp wind" style="--accent:#7fd3ff">
+    <section class="hero">
+      <nav class="topbar mono">
+        <a class="glow" href="/#projects">← All projects</a>
+        <a class="glow" href={p.repo} target="_blank" rel="noopener">Code on GitHub ↗</a>
+      </nav>
+
+      <div class="hero-grid">
+        <div class="hero-text">
+          <p class="kicker mono">Data science · Brazilian power system</p>
+          <h1 style={`view-transition-name: title-${p.slug}`}>{p.title}</h1>
+          <p class="lead">
+            How much of Northeast Brazil's wind power output tomorrow can be predicted today, and does it beat simply
+            repeating today's value? And what drives it from one day to the next?
+          </p>
+
+          <figure class="replay">
+            <figcaption class="mono">
+              <span class="r-date">1 Jan 2022</span>
+              <span>wind <b class="r-wind">—</b> m/s</span>
+              <span>capacity factor <b class="r-fc">—</b></span>
+            </figcaption>
+            <div class="spark" title="Hover to pick a day">
+              <svg viewBox={`0 0 ${N} 100`} preserveAspectRatio="none" aria-hidden="true">
+                <polyline points={spark} />
+                <line class="cursor-line" x1="0" x2="0" y1="0" y2="100" />
+              </svg>
+            </div>
+            <div class="ticks mono">
+              {yearTicks.map((t) => <span style={`left:${(t.x / N) * 100}%`}>{t.y}</span>)}
+            </div>
+            <p class="r-note">
+              The rotor turns with the real daily wind at 100 m, replayed over 1,765 days. Hover the line to pick a day.
+            </p>
+          </figure>
+        </div>
+        <div class="stage" aria-hidden="true"></div>
+      </div>
+    </section>
+
+    <section class="block two-col">
+      <p class="block-kicker mono">01 · Questions</p>
+      <div>
+        <p class="big" style="margin-top:0">
+          The capacity factor (FC) is the share of installed wind capacity actually generated in a day.
+        </p>
+        <ul class="hyp">
+          <li><b class="mono">H1</b>FC is higher in the windy season (Jul–Oct) than in the first half of the year.</li>
+          <li><b class="mono">H2</b>Wind speed at 100 m explains most of the daily variation.</li>
+          <li><b class="mono">H3</b>On Sundays and holidays FC falls below what the wind would predict.</li>
+          <li><b class="mono">D+1</b>Tomorrow's FC can be forecast with a smaller error than repeating today's.</li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="block">
+      <p class="block-kicker mono">02 · Data</p>
+      <dl class="facts">
+        <div><dt>ONS records</dt><dd>8.8 M plant-hours → 5.9 M from 190 wind plants in the Northeast</dd></div>
+        <div><dt>Period</dt><dd>1,765 days, Jan 2022 – Oct 2026, none discarded</dd></div>
+        <div><dt>Wind</dt><dd>ERA5 at 100 m (Open-Meteo), 20 points by capacity-weighted k-means</dd></div>
+        <div><dt>Coverage</dt><dd>93% of capacity within 50 km of its weather point</dd></div>
+        <div><dt>Forecast input</dt><dd>ECMWF IFS wind issued 48 h ahead, from Mar 2024</dd></div>
+        <div><dt>Cleaning</dt><dd>4,523 invalid plant-hours (0.08%) left out of both sides of the ratio</dd></div>
+      </dl>
+    </section>
+
+    <section class="block">
+      <p class="block-kicker mono">03 · What explains it</p>
+      <div class="findings">
+        <figure class="chart">
+          <svg viewBox="0 0 560 340" role="img" aria-label="Daily capacity factor against wind speed, by year">
+            {[0, 0.2, 0.4, 0.6].map((v) => (
+              <g>
+                <line class="grid" x1="46" x2="546" y1={SY(v)} y2={SY(v)} />
+                <text class="ax" x="38" y={SY(v) + 4} text-anchor="end">{v.toFixed(1)}</text>
+              </g>
+            ))}
+            {[2, 4, 6, 8, 10].map((v) => <text class="ax" x={SX(v)} y="332" text-anchor="middle">{v}</text>)}
+            {dots.map((d) => <circle cx={d.x.toFixed(1)} cy={d.y.toFixed(1)} r="1.6" fill={d.c} opacity="0.55" />)}
+            {curves.map((c) => <polyline class="curve" points={c.pts} stroke={c.c} />)}
+          </svg>
+          <figcaption>
+            <span class="mono legend">
+              {years.map((y) => <span><i style={`--c:${yColor[y]}`} />{y}</span>)}
+            </span>
+            <span class="mono axlab">FC (y) against wind at 100 m, m/s (x) · one dot per day · lines: mean per 0.5 m/s</span>
+          </figcaption>
+        </figure>
+        <div class="find-text">
+          <p class="stat"><b>R² 0.86</b><span>Wind alone explains about 86% of the daily variation (95% CI 0.82–0.88).</span></p>
+          <p class="body">
+            At the same wind, each year sits a bit lower, mostly on windy days and between 9h and 15h, when solar output
+            peaks. That pattern is consistent with the growing curtailment of wind generation in the Northeast since August
+            2023.
+          </p>
+        </div>
+      </div>
+
+      <div class="findings second">
+        <figure class="chart months">
+          <div class="bars">
+            {monthly.map((m) => (
+              <div class:list={["bar", { season: m.season }]} style={`--h:${(m.v / 0.5) * 100}`}>
+                <span class="mono v">{m.v.toFixed(2)}</span>
+                <i />
+                <span class="mono m">{m.m}</span>
+              </div>
+            ))}
+          </div>
+          <figcaption class="mono axlab">Mean daily FC by month, 2022–2026 · windy season highlighted</figcaption>
+        </figure>
+        <div class="find-text">
+          <p class="stat"><b>+0.14</b><span>Higher FC in Jul–Oct than in Jan–Jun (95% CI 0.11–0.17). H1 holds.</span></p>
+          <p class="stat"><b>−0.028</b><span>Sundays, against weekdays of the same week at the same wind. Zero in 2022, about −0.04 by 2026. Holidays on weekdays show no significant difference.</span></p>
+        </div>
+      </div>
+      <p class="note">
+        Neighbouring days are alike, so the tests use monthly means, comparisons within the same week and a 14-day block
+        bootstrap instead of treating each day as independent.
+      </p>
+    </section>
+
+    <section class="block">
+      <p class="block-kicker mono">04 · Forecasting tomorrow</p>
+      <p class="big" style="margin-bottom:28px">The wind forecast cuts the error of repeating yesterday by about half.</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Model (test: Jan–Oct 2026)</th><th></th><th>MAE, FC</th></tr></thead>
+          <tbody>
+            {
+              mae.map((r) => (
+                <tr class:list={[{ best: r.best, oracle: r.oracle }]}>
+                  <td>{r.name}</td>
+                  <td class="what">{r.note}</td>
+                  <td class="barcell">
+                    <span class="hbar"><i style={`--w:${(r.v / 0.05) * 100}`} /><span class="mono">{r.v.toFixed(3)}</span></span>
+                  </td>
+                </tr>
+              ))
+            }
+          </tbody>
+        </table>
+      </div>
+      <p class="note">Lower is better. FC goes from 0 to 1, so 0.025 is 2.5 percentage points.</p>
+      <p class="callout">
+        No leakage: observed FC and wind enter only up to day D, the calendar of D+1 is known in advance, and the wind of
+        D+1 enters only as a forecast issued 48 h earlier. Ridge, random forest and LightGBM tie statistically; Ridge won
+        validation and is the simplest. The largest errors come when the wind forecast misses, on very low FC days, and on
+        Sundays and Mondays.
+      </p>
+    </section>
+
+    <p class="credits mono">
+      Course project on the Brazilian power system. Data: ONS open data (capacity factor), Open-Meteo (ERA5 and ECMWF IFS)
+      and the holidays library.
+    </p>
+    <footer class="end mono">
+      <a class="glow" href={p.repo} target="_blank" rel="noopener">Code, notebooks and SQL on GitHub ↗</a>
+      <a class="glow" href="/#projects">← All projects</a>
+    </footer>
+  </main>
+</Base>
+
+<script>
+  import { initTurbine, initGusts, wind, DAYS, START, windOf, fcOf } from "../../scripts/wind";
+
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const fmt = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" });
+  const dateEl = document.querySelector<HTMLElement>(".r-date")!;
+  const windEl = document.querySelector<HTMLElement>(".r-wind")!;
+  const fcEl = document.querySelector<HTMLElement>(".r-fc")!;
+  const line = document.querySelector<SVGLineElement>(".cursor-line")!;
+  const spark = document.querySelector<HTMLElement>(".spark")!;
+
+  function show(i: number) {
+    wind.day = i;
+    wind.ms = windOf(i);
+    dateEl.textContent = fmt.format(new Date(START.getTime() + i * 864e5));
+    windEl.textContent = windOf(i).toFixed(1);
+    fcEl.textContent = `${Math.round(fcOf(i) * 100)}%`;
+    line.setAttribute("x1", String(i));
+    line.setAttribute("x2", String(i));
+  }
+
+  // replay one day every 110 ms; hovering the line picks a day and pauses
+  let day = reduced ? 900 : 0, held = false;
+  show(day);
+  if (!reduced) setInterval(() => { if (!held) show((day = (day + 1) % DAYS)); }, 110);
+  spark.addEventListener("pointermove", (e) => {
+    held = true;
+    const r = spark.getBoundingClientRect();
+    day = Math.max(0, Math.min(DAYS - 1, Math.round(((e.clientX - r.left) / r.width) * (DAYS - 1))));
+    show(day);
+  });
+  spark.addEventListener("pointerleave", () => (held = false));
+
+  initGusts(document.querySelector<HTMLCanvasElement>("canvas.gusts")!);
+  try {
+    initTurbine(document.querySelector<HTMLCanvasElement>("canvas.dots")!, document.querySelector<HTMLElement>(".stage")!);
+  } catch (err) {
+    console.warn("WebGL unavailable", err);
+    document.documentElement.classList.add("no-webgl");
+  }
+</script>
+
+<style>
+  .gusts,
+  .dots {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100vh;
+    pointer-events: none;
+  }
+  .gusts {
+    z-index: 0;
+    filter: blur(1.4px);
+    opacity: 0.75;
+  }
+  .dots {
+    z-index: 1;
+  }
+  .wind {
+    position: relative;
+    z-index: 3;
+  }
+  .hero {
+    min-height: 92vh;
+    padding: 0 clamp(20px, 5vw, 72px) 20px;
+    display: flex;
+    flex-direction: column;
+  }
+  .topbar {
+    display: flex;
+    justify-content: space-between;
+    padding: 20px 0;
+    font-size: 13px;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+  }
+  .hero-grid {
+    flex: 1;
+    display: grid;
+    grid-template-columns: minmax(320px, 0.95fr) 1.05fr;
+    gap: 24px;
+    align-items: center;
+  }
+  .stage {
+    height: min(78vh, 720px);
+    min-height: 420px;
+  }
+  .kicker {
+    margin: 0 0 16px;
+    font-size: 12px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--accent);
+  }
+  h1 {
+    margin: 0;
+    font-size: clamp(38px, 4.8vw, 74px);
+    font-weight: 500;
+    letter-spacing: -0.045em;
+    line-height: 0.97;
+  }
+  .lead {
+    margin: 22px 0 0;
+    max-width: 46ch;
+    font-size: 17px;
+    line-height: 1.55;
+    color: #cfcfca;
+    text-shadow: 0 0 18px #000;
+  }
+
+  .replay {
+    margin: 34px 0 0;
+    max-width: 480px;
+  }
+  .replay figcaption {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 18px;
+    font-size: 12px;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+  }
+  .replay figcaption b {
+    color: var(--fg);
+    font-weight: 500;
+  }
+  .r-date {
+    color: var(--accent);
+    min-width: 11ch;
+  }
+  .spark {
+    position: relative;
+    margin-top: 10px;
+    height: 56px;
+    cursor: crosshair;
+  }
+  .spark svg {
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+  }
+  .spark polyline {
+    fill: none;
+    stroke: rgba(127, 211, 255, 0.75);
+    stroke-width: 1.2;
+    vector-effect: non-scaling-stroke;
+  }
+  .cursor-line {
+    stroke: #fff;
+    stroke-width: 1.5;
+    vector-effect: non-scaling-stroke;
+  }
+  .ticks {
+    position: relative;
+    height: 18px;
+    margin-top: 6px;
+    border-top: 1px solid var(--line);
+    font-size: 10px;
+    color: #6a6a65;
+  }
+  .ticks span {
+    position: absolute;
+    top: 4px;
+  }
+  .r-note {
+    margin: 10px 0 0;
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--muted);
+  }
+
+  .hyp {
+    list-style: none;
+    margin: 26px 0 0;
+    padding: 0;
+    display: grid;
+    gap: 12px;
+    font-size: 16px;
+    line-height: 1.5;
+    color: var(--text-soft);
+  }
+  .hyp b {
+    display: inline-block;
+    width: 48px;
+    font-size: 12px;
+    font-weight: 400;
+    color: var(--accent);
+  }
+
+  .findings {
+    display: grid;
+    grid-template-columns: 1.25fr 0.75fr;
+    gap: clamp(24px, 4vw, 56px);
+    align-items: center;
+  }
+  .findings.second {
+    margin-top: 56px;
+  }
+  .chart {
+    margin: 0;
+    padding: 18px 18px 14px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: rgba(0, 0, 0, 0.6);
+  }
+  .chart svg {
+    width: 100%;
+    display: block;
+  }
+  .grid {
+    stroke: rgba(255, 255, 255, 0.07);
+  }
+  .ax {
+    fill: #6a6a65;
+    font: 10px var(--mono);
+  }
+  .curve {
+    fill: none;
+    stroke-width: 2;
+    stroke-linejoin: round;
+  }
+  .chart figcaption {
+    display: grid;
+    gap: 6px;
+    margin-top: 10px;
+  }
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    font-size: 11px;
+    color: var(--muted);
+  }
+  .legend i {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    margin-right: 6px;
+    border-radius: 50%;
+    background: var(--c);
+  }
+  .axlab {
+    font-size: 10.5px;
+    letter-spacing: 0.03em;
+    color: #6a6a65;
+  }
+  .stat {
+    margin: 0 0 22px;
+    display: grid;
+    gap: 6px;
+  }
+  .stat b {
+    font-size: clamp(36px, 4.2vw, 56px);
+    font-weight: 500;
+    letter-spacing: -0.04em;
+    color: var(--accent);
+  }
+  .stat span {
+    font-size: 15px;
+    line-height: 1.5;
+    color: var(--text-soft);
+  }
+  .find-text .body {
+    margin-top: 0;
+  }
+
+  .bars {
+    display: grid;
+    grid-template-columns: repeat(12, 1fr);
+    gap: 6px;
+    height: 220px;
+    align-items: end;
+  }
+  .bar {
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    height: 100%;
+    text-align: center;
+  }
+  .bar i {
+    align-self: end;
+    height: calc(var(--h) * 1%);
+    border-radius: 3px 3px 0 0;
+    background: rgba(127, 211, 255, 0.18);
+  }
+  .bar.season i {
+    background: linear-gradient(180deg, var(--accent), rgba(127, 211, 255, 0.3));
+    box-shadow: 0 0 10px rgba(127, 211, 255, 0.35);
+  }
+  .bar .v {
+    align-self: end;
+    font-size: 9.5px;
+    color: #6a6a65;
+    margin-bottom: 4px;
+  }
+  .bar.season .v {
+    color: var(--fg);
+  }
+  .bar .m {
+    margin-top: 6px;
+    font-size: 10px;
+    color: var(--muted);
+  }
+  .months figcaption {
+    margin-top: 14px;
+  }
+
+  td.what {
+    white-space: normal;
+    color: var(--muted);
+    font-size: 14px;
+  }
+  .wind :global(.hbar i) {
+    background: linear-gradient(90deg, rgba(127, 211, 255, 0.2), var(--accent));
+    box-shadow: 0 0 8px rgba(127, 211, 255, 0.45);
+  }
+  .wind :global(tr.oracle td) {
+    color: var(--muted);
+  }
+  .wind :global(tr.oracle .hbar i) {
+    background: repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.35) 0 4px, transparent 4px 7px);
+    box-shadow: none;
+  }
+
+  @media (max-width: 900px) {
+    .hero-grid,
+    .findings {
+      grid-template-columns: 1fr;
+    }
+    .stage {
+      order: -1;
+      height: 54vh;
+      min-height: 340px;
+    }
+    .bar .v {
+      font-size: 8px;
+    }
+  }
+</style>

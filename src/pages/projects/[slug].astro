@@ -6,7 +6,7 @@ import { projects, organInfo } from "../../data/projects";
 
 export function getStaticPaths() {
   // projects that have their own page in this folder
-  const CUSTOM = ["cross-dataset-sleep-staging", "isruc-sleep-staging", "motor-imagery-bci", "burnout-eeg", "coffee-roast"];
+  const CUSTOM = ["cross-dataset-sleep-staging", "isruc-sleep-staging", "motor-imagery-bci", "burnout-eeg", "coffee-roast", "wind-capacity-factor"];
   return projects
     .filter((p) => !CUSTOM.includes(p.slug))
     .map((p) => ({ params: { slug: p.slug }, props: { project: p } }));
