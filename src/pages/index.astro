@@ -117,6 +117,14 @@ const accentOf = (p: (typeof projects)[number]) =>
     </div>
   </section>
 
+  <button class="to-top" aria-label="Back to top" hidden>
+    <svg viewBox="0 0 56 56" aria-hidden="true">
+      <circle class="track" cx="28" cy="28" r="26"></circle>
+      <circle class="progress" cx="28" cy="28" r="26" pathLength="100"></circle>
+      <path class="arrow" d="M28 36V20M21 27l7-7 7 7"></path>
+    </svg>
+  </button>
+
   <footer class="footer mono">
     <span class="glow">{site.fullName} · Computer Science, UTFPR</span>
     <span class="footer-links">
@@ -160,6 +168,25 @@ const accentOf = (p: (typeof projects)[number]) =>
       });
     }),
   );
+
+  // back to top: shows once the hero is behind, the ring fills with the
+  // scroll progress, and the click scrolls up slowly so the body regroups
+  const toTop = document.querySelector<HTMLButtonElement>(".to-top")!;
+  const ring = toTop.querySelector<SVGCircleElement>(".progress")!;
+  toTop.hidden = false;
+  const onScrollTop = () => {
+    const max = document.documentElement.scrollHeight - innerHeight;
+    const p = max > 0 ? scrollY / max : 0;
+    ring.style.strokeDashoffset = String(100 - p * 100);
+    toTop.classList.toggle("is-on", scrollY > innerHeight * 0.9);
+  };
+  addEventListener("scroll", onScrollTop, { passive: true });
+  addEventListener("resize", onScrollTop);
+  onScrollTop();
+  toTop.addEventListener("click", () => {
+    if (reduced) return scrollTo(0, 0);
+    gsap.to(window, { duration: 2.4, ease: "power2.inOut", scrollTo: { y: 0, autoKill: true } });
+  });
 
   // project filters
   const buttons = document.querySelectorAll<HTMLButtonElement>("[data-filter]");
@@ -702,11 +729,84 @@ const accentOf = (p: (typeof projects)[number]) =>
     justify-content: space-between;
     gap: 12px;
     padding: 34px clamp(20px, 6vw, 96px) 38px;
+    /* leave room for the back-to-top button in the corner */
+    padding-right: max(clamp(20px, 6vw, 96px), calc(clamp(16px, 3vw, 32px) + 76px));
     font-size: 13px;
     letter-spacing: 0.05em;
     color: var(--text-soft);
     border-top: 1px solid var(--line);
   }
+  /* ---------- back to top ---------- */
+  .to-top {
+    position: fixed;
+    right: clamp(16px, 3vw, 32px);
+    bottom: clamp(16px, 3vw, 32px);
+    z-index: 7;
+    width: 56px;
+    height: 56px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: rgba(0, 0, 0, 0.55);
+    backdrop-filter: blur(8px);
+    color: #fff;
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(12px) scale(0.9);
+    transition:
+      opacity 0.35s,
+      transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1),
+      visibility 0s 0.35s;
+  }
+  .to-top:global(.is-on) {
+    opacity: 1;
+    visibility: visible;
+    transform: none;
+    transition:
+      opacity 0.35s,
+      transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .to-top svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+  }
+  .to-top .track {
+    fill: none;
+    stroke: rgba(255, 255, 255, 0.16);
+    stroke-width: 1;
+  }
+  .to-top .progress {
+    fill: none;
+    stroke: #fff;
+    stroke-width: 1.4;
+    stroke-linecap: round;
+    stroke-dasharray: 100;
+    stroke-dashoffset: 100;
+    transform: rotate(-90deg);
+    transform-origin: center;
+    filter: drop-shadow(0 0 3px rgba(255, 255, 255, 0.8));
+  }
+  .to-top .arrow {
+    fill: none;
+    stroke: var(--text-soft);
+    stroke-width: 1.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    transition:
+      transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1),
+      stroke 0.25s;
+  }
+  .to-top:hover .arrow,
+  .to-top:focus-visible .arrow {
+    stroke: #fff;
+    transform: translateY(-3px);
+  }
+  .to-top:hover .track {
+    stroke: rgba(255, 255, 255, 0.35);
+  }
+
   .footer-links {
     display: flex;
     gap: 26px;
