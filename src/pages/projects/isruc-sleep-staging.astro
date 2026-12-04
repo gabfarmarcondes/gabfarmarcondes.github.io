@@ -1,0 +1,505 @@
+---
+// ISRUC-Sleep III page: classic features + classifiers. Its own identity
+// (the signal, not the anatomy) and a smaller hero than the thesis page.
+import Base from "../../layouts/Base.astro";
+import "../../styles/project.css";
+import { projects } from "../../data/projects";
+import {
+  STAGES, stageText, bands, classDistribution, classifiers, ensemble, svmMatrix, ensembleMatrix, featureSubsets,
+} from "../../data/isruc";
+
+const p = projects.find((x) => x.slug === "isruc-sleep-staging")!;
+const v = (x: number) => ((x / 100) ** 1.25).toFixed(3);
+const diag = STAGES.map((s, i) => ({ stage: s, svm: svmMatrix[i][i], ens: ensembleMatrix[i][i], d: +(ensembleMatrix[i][i] - svmMatrix[i][i]).toFixed(1) }));
+const fmt = (d: number) => (d > 0 ? "+" : d < 0 ? "−" : "") + Math.abs(d).toFixed(1);
+const bar = (d: number) => `--w:${Math.min(1, Math.abs(d) / 12) * 100}%`;
+---
+
+<Base title={`${p.title} — Gabriel Farias`} description={p.short}>
+  <canvas class="dots" aria-hidden="true"></canvas>
+
+  <main class="pp isruc" style="--accent:#ff8fb4">
+    <section class="hero">
+      <nav class="topbar mono">
+        <a class="glow" href="/#projects">← All projects</a>
+        <a class="glow" href={p.repo} target="_blank" rel="noopener">Code on GitHub ↗</a>
+      </nav>
+
+      <div class="hero-grid">
+        <div class="hero-text">
+          <p class="kicker mono">EEG · Classic machine learning <span class="status live">ready</span></p>
+          <h1 style={`view-transition-name: title-${p.slug}`}>{p.title}</h1>
+          <p class="lead">
+            Fifteen numbers per 30-second epoch, five classic classifiers, and a vote between twenty of them. One EEG
+            channel, no deep learning.
+          </p>
+          <div class="stages" role="group" aria-label="Sleep stage">
+            {STAGES.map((s) => <button class="mono" data-stage={s}>{s}</button>)}
+          </div>
+          <p class="stage-text">{stageText.N2}</p>
+        </div>
+
+        <div class="stage-wrap">
+          <div class="stage" aria-hidden="true">
+            <span class="row-label raw mono" data-row="-1">EEG<small>C3–A2</small></span>
+            {
+              bands.map((b, k) => (
+                <button class="row-label mono" data-row={k} data-band={k} tabindex="-1">
+                  <b>{b.symbol}</b> {b.name}<small>{b.range}</small>
+                </button>
+              ))
+            }
+            {bands.map((b, k) => <button class="bar-label mono" data-barlabel={k} data-band={k} tabindex="-1">{b.symbol}</button>)}
+            {bands.map((_, k) => <span class="pct mono" data-pct={k}>0%</span>)}
+          </div>
+          <dl class="feats mono">
+            <div><dt>SEF95</dt><dd data-feat="sef95">–</dd></div>
+            <div><dt>Hjorth mobility</dt><dd data-feat="mobility">–</dd></div>
+            <div><dt>Hjorth complexity</dt><dd data-feat="complexity">–</dd></div>
+            <div><dt>Zero crossings</dt><dd data-feat="zcr">–</dd></div>
+          </dl>
+          <p class="band-text mono">Four seconds of a synthetic epoch, split into bands. Bars: relative band power. Hover a band.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="block two-col">
+      <p class="block-kicker mono">01 · Approach</p>
+      <div>
+        <p class="big">Describe each 30-second epoch with fifteen numbers, then let classic models decide.</p>
+        <p class="body">
+          Nine features come from the time domain: mean, standard deviation, variance, skewness, kurtosis, zero-crossing
+          rate and the three Hjorth parameters (activity, mobility, complexity), which capture amplitude, mean frequency
+          and regularity at almost no cost. Six come from the power spectrum, estimated with Welch's method: the relative
+          power of the delta, theta, alpha, sigma and beta bands, and the spectral edge frequency below which 95% of the
+          power lies (SEF95).
+        </p>
+        <p class="body">
+          Sleep stages have spectral signatures, so these features carry most of what matters: delta for N3, sigma for
+          the spindles of N2, alpha and beta for wake.
+        </p>
+      </div>
+    </section>
+
+    <section class="block">
+      <p class="block-kicker mono">02 · Data and protocol</p>
+      <dl class="facts">
+        <div><dt class="mono">Dataset</dt><dd>ISRUC-Sleep, Subgroup III: 10 healthy subjects, one night each</dd></div>
+        <div><dt class="mono">Signal</dt><dd>One EEG channel (C3–A2) at 200 Hz, 30-second epochs of 6,000 samples</dd></div>
+        <div><dt class="mono">Epochs</dt><dd>8,889, labelled with the AASM stages</dd></div>
+        <div><dt class="mono">Validation</dt><dd>Leave-one-subject-out (GroupKFold, 10 folds): every fold tests on an unseen person</dd></div>
+        <div><dt class="mono">No leakage</dt><dd>The scaler is fitted on the training subjects of each fold only</dd></div>
+        <div><dt class="mono">Metrics</dt><dd>Macro-F1 (primary), accuracy, row-normalised confusion matrices</dd></div>
+      </dl>
+
+      <h2>Class balance <span class="mono">epochs per stage</span></h2>
+      <div class="dist">
+        {
+          classDistribution.map((c) => (
+            <div class="seg" style={`--p:${c.pct}`}>
+              <span class="seg-bar" />
+              <span class="mono"><b>{c.stage}</b> {c.pct.toFixed(1)}%</span>
+            </div>
+          ))
+        }
+      </div>
+      <p class="note">
+        A model that always answered N2 would get about 30% accuracy while learning nothing, which is why macro-F1, the
+        mean of the per-stage F1 scores, is the main metric.
+      </p>
+    </section>
+
+    <section class="block">
+      <p class="block-kicker mono">03 · Results</p>
+      <h2 style="margin-top:0">Individual classifiers</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Classifier</th><th class="num">Accuracy</th><th>Macro-F1</th></tr></thead>
+          <tbody>
+            {
+              classifiers.map((c) => (
+                <tr class:list={[{ best: c.best }]}>
+                  <td>{c.name}</td>
+                  <td class="num mono">{c.acc.toFixed(1)}%</td>
+                  <td class="barcell"><span class="hbar"><i style={`--w:${c.f1}`} /><span class="mono">{c.f1.toFixed(1)}%</span></span></td>
+                </tr>
+              ))
+            }
+          </tbody>
+        </table>
+      </div>
+
+      <div class="cm-row">
+        <figure class="cm">
+          <figcaption class="mono">SVM · % of each true stage <b>71.8 F1</b></figcaption>
+          <div class="cm-body">
+            <div class="cm-ylab mono">{STAGES.map((s) => <span>{s}</span>)}</div>
+            <div class="cm-cells">
+              {
+                svmMatrix.map((r, i) =>
+                  r.map((x, j) => (
+                    <span
+                      class:list={["cell", { diag: i === j, hi: x >= 45 }]}
+                      style={`--v:${v(x)}`}
+                      data-say={i === j ? `${x}% of ${STAGES[i]} epochs correctly classified` : `${x}% of ${STAGES[i]} epochs classified as ${STAGES[j]}`}
+                    >
+                      {Math.round(x)}
+                    </span>
+                  )),
+                )
+              }
+            </div>
+          </div>
+          <div class="cm-axis mono"><span />{STAGES.map((s) => <span>{s}</span>)}</div>
+        </figure>
+        <div>
+          <p class="cm-say mono" aria-live="polite">Rows: true stage. Columns: predicted. Hover a cell.</p>
+          <p class="body">
+            Wake, N2 and N3 are recognised in 78–86% of cases. N1 reaches only 44%: it is a short transition stage with a
+            mixed EEG and no spectral marker of its own, so it spreads into wake, N2 and REM. N3 is confused with N2, its
+            neighbour on the continuum of sleep depth.
+          </p>
+        </div>
+      </div>
+
+      <h2>Twenty votes vs one SVM <span class="mono">recall per stage</span></h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Stage</th><th class="num">SVM</th><th class="num">Ensemble</th><th class="diff-h">Difference</th></tr></thead>
+          <tbody>
+            {
+              diag.map((r) => (
+                <tr>
+                  <td class="mono">{r.stage}</td>
+                  <td class="num mono">{r.svm.toFixed(1)}%</td>
+                  <td class="num mono">{r.ens.toFixed(1)}%</td>
+                  <td class="diff"><span class={`bar ${r.d < 0 ? "neg" : "pos"}`} style={bar(r.d)} /><span class="mono">{fmt(r.d)}</span></td>
+                </tr>
+              ))
+            }
+            <tr class="total">
+              <td>Macro-F1 / accuracy</td>
+              <td class="num mono">71.8 / 74.5</td>
+              <td class="num mono">{ensemble.f1.toFixed(1)} / {ensemble.acc.toFixed(1)}</td>
+              <td class="diff"><span class="bar neg" style={bar(ensemble.f1 - 71.8)} /><span class="mono">{fmt(+(ensemble.f1 - 71.8).toFixed(1))} F1</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="note">
+        The ensemble crosses five feature subsets ({featureSubsets.join(", ").toLowerCase()}) with four classifiers (k-NN,
+        decision tree, SVM, random forest) and takes the majority vote.
+      </p>
+      <p class="callout">
+        The vote lost to the best single model, most of all in REM and N2. With equal weights, weak members such as a lone
+        decision tree outvote the strong ones on exactly the hard epochs. Weighted or soft voting and dropping the weakest
+        members are the next things to try; the simpler model stays.
+      </p>
+    </section>
+
+    <section class="block two-col">
+      <p class="block-kicker mono">04 · Limits</p>
+      <div>
+        <p class="body" style="margin-top:0">
+          Ten healthy subjects from a single dataset, one channel and one recording setup. Leave-one-subject-out tells how
+          the model handles a new person, not a new hospital or a new device. That second question is what my thesis
+          studies.
+        </p>
+        <p class="body"><a class="glow" href="/projects/cross-dataset-sleep-staging/">Cross-Dataset Sleep Staging →</a></p>
+      </div>
+    </section>
+
+    <p class="credits mono">The signal at the top of the page is synthetic and only illustrates each stage. All results come from the real ISRUC-Sleep III recordings.</p>
+    <footer class="end mono">
+      <a class="glow" href={p.repo} target="_blank" rel="noopener">Code and article on GitHub ↗</a>
+      <a class="glow" href="/#projects">← All projects</a>
+    </footer>
+  </main>
+</Base>
+
+<script>
+  import { initEpoch, drawStaticEpoch } from "../../scripts/epoch";
+  import { stageText, bands } from "../../data/isruc";
+
+  const canvas = document.querySelector<HTMLCanvasElement>("canvas.dots")!;
+  const stage = document.querySelector<HTMLElement>(".stage")!;
+  const bandText = document.querySelector<HTMLElement>(".band-text")!;
+  try {
+    initEpoch({
+      canvas,
+      stage,
+      stageButtons: document.querySelectorAll<HTMLButtonElement>("[data-stage]"),
+      stageText: document.querySelector<HTMLElement>(".stage-text")!,
+      stageDescriptions: stageText,
+      bandTriggers: document.querySelectorAll<HTMLElement>("[data-band]"),
+      bandText,
+      bandDescriptions: bands.map((b) => `${b.symbol} ${b.name} · ${b.range} — ${b.text}`),
+      percentLabels: document.querySelectorAll<HTMLElement>("[data-pct]"),
+      featureLabels: {
+        sef95: document.querySelector<HTMLElement>('[data-feat="sef95"]')!,
+        mobility: document.querySelector<HTMLElement>('[data-feat="mobility"]')!,
+        complexity: document.querySelector<HTMLElement>('[data-feat="complexity"]')!,
+        zcr: document.querySelector<HTMLElement>('[data-feat="zcr"]')!,
+      },
+    });
+  } catch (err) {
+    console.warn("WebGL unavailable, showing a static epoch", err);
+    document.documentElement.classList.add("no-webgl");
+    drawStaticEpoch(canvas, stage);
+  }
+
+  const say = document.querySelector<HTMLElement>(".cm-say")!;
+  const idle = say.textContent;
+  document.querySelectorAll<HTMLElement>(".cm .cell").forEach((cell) => {
+    cell.addEventListener("pointerenter", () => (say.textContent = cell.dataset.say!));
+    cell.addEventListener("pointerleave", () => (say.textContent = idle));
+  });
+</script>
+
+<style>
+  .dots {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100vh;
+    z-index: 1;
+    pointer-events: none;
+  }
+  .isruc {
+    position: relative;
+    z-index: 3;
+  }
+  .hero {
+    min-height: 78vh;
+    padding: 0 clamp(20px, 5vw, 72px) 20px;
+    display: flex;
+    flex-direction: column;
+  }
+  .topbar {
+    display: flex;
+    justify-content: space-between;
+    padding: 20px 0;
+    font-size: 13px;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+  }
+  .hero-grid {
+    flex: 1;
+    display: grid;
+    grid-template-columns: minmax(300px, 0.8fr) 1.2fr;
+    gap: clamp(24px, 4vw, 64px);
+    align-items: center;
+    padding-top: 2vh;
+  }
+  .kicker {
+    display: flex;
+    gap: 16px;
+    align-items: center;
+    margin: 0 0 16px;
+    font-size: 12px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--accent);
+  }
+  h1 {
+    margin: 0;
+    font-size: clamp(36px, 4.4vw, 68px);
+    font-weight: 500;
+    letter-spacing: -0.045em;
+    line-height: 0.98;
+  }
+  .lead {
+    margin: 20px 0 0;
+    max-width: 44ch;
+    font-size: 17px;
+    line-height: 1.55;
+    color: #bdbdb8;
+  }
+  .stages {
+    display: flex;
+    gap: 6px;
+    margin-top: 30px;
+  }
+  .stages button {
+    min-width: 52px;
+    padding: 9px 12px;
+    background: rgba(255, 255, 255, 0.02);
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    color: var(--muted);
+    font-size: 12px;
+    letter-spacing: 0.08em;
+    transition: color 0.2s, border-color 0.2s, background 0.2s;
+  }
+  .stages button:hover {
+    color: var(--fg);
+  }
+  .stages button:global(.is-on) {
+    color: #000;
+    background: var(--accent);
+    border-color: var(--accent);
+    box-shadow: 0 0 14px rgba(255, 143, 180, 0.45);
+  }
+  .stage-text {
+    min-height: 3em;
+    margin: 14px 0 0;
+    max-width: 44ch;
+    font-size: 14px;
+    line-height: 1.5;
+    color: #cfcfca;
+  }
+
+  .stage {
+    position: relative;
+    height: min(56vh, 520px);
+    min-height: 380px;
+    opacity: var(--labels, 1);
+  }
+  .row-label {
+    position: absolute;
+    left: 0;
+    width: calc(var(--x0) - 14px);
+    transform: translateY(-50%);
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    padding: 0;
+    background: none;
+    border: 0;
+    color: #a9a9a4;
+    font-size: 11.5px;
+    letter-spacing: 0.04em;
+    text-align: right;
+    pointer-events: auto;
+  }
+  .row-label b {
+    font-weight: 500;
+    color: var(--fg);
+  }
+  .row-label small {
+    font-size: 9.5px;
+    color: #6a6a65;
+  }
+  .row-label.raw {
+    color: var(--accent);
+  }
+  button.row-label:hover,
+  .bar-label:hover {
+    color: #fff;
+  }
+  .bar-label {
+    position: absolute;
+    transform: translateX(-50%);
+    padding: 2px 6px;
+    background: none;
+    border: 0;
+    color: #cfcfca;
+    font-size: 13px;
+  }
+  .pct {
+    position: absolute;
+    transform: translateX(-50%);
+    font-size: 11px;
+    color: var(--fg);
+  }
+  .feats {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 1px;
+    margin: 10px 0 0;
+    border-top: 1px solid var(--line);
+    opacity: var(--labels, 1);
+  }
+  .feats div {
+    padding: 10px 4px 0;
+  }
+  .feats dt {
+    font-size: 9.5px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: #6a6a65;
+  }
+  .feats dd {
+    margin: 4px 0 0;
+    font-size: 14px;
+    color: var(--fg);
+  }
+  .band-text {
+    opacity: var(--labels, 1);
+    min-height: 1.6em;
+    margin: 12px 0 0;
+    font-size: 12px;
+    letter-spacing: 0.03em;
+    color: #8a8a86;
+  }
+
+  /* without WebGL the epoch is a static picture: hide the live controls */
+  :global(.no-webgl) .row-label,
+  :global(.no-webgl) .bar-label,
+  :global(.no-webgl) .pct,
+  :global(.no-webgl) .feats,
+  :global(.no-webgl) .stages,
+  :global(.no-webgl) .band-text {
+    display: none;
+  }
+
+  .dist {
+    display: flex;
+    gap: 3px;
+    width: 100%;
+  }
+  .seg {
+    flex: var(--p) 0 0;
+    display: grid;
+    gap: 8px;
+    min-width: 0;
+  }
+  .seg-bar {
+    height: 10px;
+    border-radius: 2px;
+    background: rgba(255, 143, 180, 0.55);
+    box-shadow: 0 0 10px rgba(255, 143, 180, 0.25);
+  }
+  .seg:nth-child(3) .seg-bar {
+    background: var(--accent);
+  }
+  .seg .mono {
+    font-size: 11.5px;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .seg b {
+    color: var(--fg);
+    font-weight: 500;
+  }
+
+  .cm-row {
+    display: grid;
+    grid-template-columns: minmax(280px, 420px) 1fr;
+    gap: clamp(20px, 4vw, 56px);
+    align-items: start;
+    margin-top: 40px;
+  }
+  .cm-row .body {
+    margin-top: 14px;
+  }
+  tr.total td {
+    border-top: 1px solid rgba(255, 255, 255, 0.3);
+    font-weight: 500;
+  }
+
+  @media (max-width: 900px) {
+    .hero-grid {
+      grid-template-columns: 1fr;
+    }
+    .stage {
+      height: 420px;
+    }
+    .feats {
+      grid-template-columns: repeat(2, 1fr);
+    }
+    .cm-row {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

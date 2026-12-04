@@ -36,7 +36,7 @@ export const projects: Project[] = [
     slug: "isruc-sleep-staging",
     title: "Sleep Staging on ISRUC-Sleep III",
     short:
-      "Five-stage sleep classification from single-channel EEG with 15 time and frequency features and a 20-member voting ensemble. Best: SVM, 71.8% macro-F1 under subject-wise 10-fold CV.",
+      "Five-stage sleep classification from one EEG channel with 15 time and frequency features. Best: SVM, 71.8% macro-F1 leaving one subject out; a 20-member voting ensemble did not beat it.",
     organs: ["brain"],
     signals: ["EEG"],
     stack: ["scikit-learn", "SciPy", "MNE"],
