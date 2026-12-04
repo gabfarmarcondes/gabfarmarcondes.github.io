@@ -1,5 +1,5 @@
 // Content of the thesis page (Cross-Dataset Sleep Staging).
-// Numbers come from the repository README (Results, TCC 1).
+// Numbers and wording follow the TCC 1 text and the repository README.
 
 export type ElectrodeName = "Fpz" | "Cz" | "C3" | "M2";
 
@@ -20,7 +20,7 @@ export const channels: Channel[] = [
     color: "#8fd3ff",
     datasets: [{ name: "Sleep-EDF Expanded", detail: "Sleep Cassette · 100 Hz" }],
     text:
-      "Bipolar derivation along the midline, from the forehead to the top of the head. Being close to the eyes, it also picks up eye movements and frontal slow waves.",
+      "Sleep-EDF has no central lead and its hypnograms were scored from Fpz–Cz and Pz–Oz, so this channel is imposed by the data. A frontal position, where the AASM looks for K-complexes; it carries more power below 2 Hz than C3.",
   },
   {
     id: "c3-m2",
@@ -28,19 +28,19 @@ export const channels: Channel[] = [
     electrodes: ["C3", "M2"],
     color: "#f5c76b",
     datasets: [
-      { name: "ISRUC-Sleep", detail: "Subgroup I · 200 Hz · C3–A2 or C3–M2" },
+      { name: "ISRUC-Sleep", detail: "Subgroup I · 200 Hz · as C3–A2" },
       { name: "HMC", detail: "256 Hz" },
     ],
     text:
-      "Left central electrode referenced to the opposite mastoid. One of the central derivations of the AASM montage, where sleep spindles, a hallmark of N2, show up clearly.",
+      "Left central electrode against a reference on the opposite side. The AASM recommends a central electrode to detect sleep spindles, the marker of N2. In ISRUC, 7 of the 20 recordings are labelled C3–M2.",
   },
 ];
 
 export const electrodeInfo: Record<ElectrodeName, { place: string; channel: string }> = {
   Fpz: { place: "Frontal pole, on the midline, just above the nose.", channel: "fpz-cz" },
   Cz: { place: "Vertex, the top of the head.", channel: "fpz-cz" },
-  C3: { place: "Left central region, over the sensorimotor cortex.", channel: "c3-m2" },
-  M2: { place: "Right mastoid, the bone behind the ear (A2 is the earlobe next to it). A reference: it records little brain activity of its own.", channel: "c3-m2" },
+  C3: { place: "Left central region.", channel: "c3-m2" },
+  M2: { place: "Right mastoid (M2) or earlobe (A2): a quiet reference with little brain activity. The two give very similar signals.", channel: "c3-m2" },
 };
 
 // dataset → channel colour, used to tag datasets in the tables
@@ -51,9 +51,9 @@ export const datasetColor: Record<string, string> = {
 };
 
 export const datasetsTable = [
-  { name: "Sleep-EDF Expanded (SC)", short: "Sleep-EDF", source: "PhysioNet", channel: "Fpz–Cz", rate: "100 Hz", subjects: "20 subjects · 39 nights", labels: "R&K → AASM" },
-  { name: "ISRUC-Sleep, Subgroup I", short: "ISRUC", source: "Univ. of Coimbra", channel: "C3–A2 / C3–M2", rate: "200 Hz", subjects: "20 subjects · 20 nights", labels: "AASM" },
-  { name: "HMC", short: "HMC", source: "PhysioNet", channel: "C3–M2", rate: "256 Hz", subjects: "20 subjects · 20 nights", labels: "AASM" },
+  { name: "Sleep-EDF Expanded (SC)", short: "Sleep-EDF", source: "Netherlands · 1987–1991", population: "Healthy", channel: "Fpz–Cz", rate: "100 Hz", subjects: "20 subjects · 39 nights", labels: "R&K → AASM · 1 scorer" },
+  { name: "ISRUC-Sleep, Subgroup I", short: "ISRUC", source: "Portugal · 2009–2013", population: "Clinical", channel: "C3–A2", rate: "200 Hz", subjects: "20 subjects · 20 nights", labels: "AASM · 2 scorers" },
+  { name: "HMC", short: "HMC", source: "Netherlands · 2018", population: "Clinical", channel: "C3–M2", rate: "256 Hz", subjects: "20 subjects · 20 nights", labels: "AASM · 1 scorer" },
 ];
 
 // Experiment A: TinySleepNet within Sleep-EDF-20

@@ -60,9 +60,14 @@ const fmt = (d: number) => (d > 0 ? "+" : d < 0 ? "−" : "") + Math.abs(d).toFi
       <div>
         <p class="big">A model that scores sleep well on the recordings it learned from can fail on recordings from another hospital.</p>
         <p class="body">
-          Different hardware, electrode montages, sampling rates and patient populations change the EEG signal, and
-          performance drops. This is domain shift. The thesis measures how large the drop is between three public
-          datasets, how much of it unsupervised domain adaptation recovers, and at what computational cost.
+          Sleep datasets differ in equipment, electrode placement, sampling rate, population and the people who score
+          them, and a model learns those quirks along with the sleep stages. Relabelling nights for every new hospital
+          brings back the cost of manual scoring. Unsupervised domain adaptation avoids it: the model also trains on
+          unlabelled recordings from the new site.
+        </p>
+        <p class="body">
+          The thesis measures how large the drop is between three public datasets, how much of it two adaptation
+          methods recover, and at what computational cost. It compares existing methods rather than proposing a new one.
         </p>
       </div>
     </section>
@@ -70,12 +75,12 @@ const fmt = (d: number) => (d > 0 ? "+" : d < 0 ? "−" : "") + Math.abs(d).toFi
     <section class="block">
       <p class="block-kicker mono">02 · Setup</p>
       <dl class="facts">
-        <div><dt class="mono">Model</dt><dd>TinySleepNet (CNN + LSTM), reimplemented in PyTorch</dd></div>
-        <div><dt class="mono">Input</dt><dd>Single-channel EEG, resampled to 100 Hz, 30-second epochs</dd></div>
-        <div><dt class="mono">Scenarios</dt><dd>3 within-dataset references and 6 source → target pairs</dd></div>
-        <div><dt class="mono">Splits</dt><dd>By subject; target test subjects are fixed and never used for adaptation</dd></div>
-        <div><dt class="mono">Model selection</dt><dd>Source validation data only, no target labels</dd></div>
-        <div><dt class="mono">Metrics</dt><dd>Macro-F1 (primary), per-stage F1, accuracy, Cohen's κ, 3 seeds (mean ± std)</dd></div>
+        <div><dt class="mono">Model</dt><dd>TinySleepNet (CNN + unidirectional LSTM), own PyTorch reimplementation, 1.5 M parameters</dd></div>
+        <div><dt class="mono">Preprocessing</dt><dd>One EEG channel, resampled to 100 Hz, 0.3–35 Hz zero-phase band-pass, robust per-recording scaling (median / IQR), 30-second epochs</dd></div>
+        <div><dt class="mono">Scenarios</dt><dd>3 within-dataset references and 6 source → target pairs, 20 subjects per dataset</dd></div>
+        <div><dt class="mono">Splits</dt><dd>By subject. Within: 5 folds of 14 / 2 / 4. Across: 18 + 2 source subjects; target halves of 10, one unlabelled for adaptation, one only for testing</dd></div>
+        <div><dt class="mono">Model selection</dt><dd>Source validation data only, never target labels</dd></div>
+        <div><dt class="mono">Metrics</dt><dd>Macro-F1 (primary), per-stage F1, accuracy, Cohen's κ; 3 seeds, mean ± std; parameters, training and inference time</dd></div>
       </dl>
     </section>
 
@@ -84,13 +89,14 @@ const fmt = (d: number) => (d > 0 ? "+" : d < 0 ? "−" : "") + Math.abs(d).toFi
       <div class="table-wrap">
         <table>
           <thead>
-            <tr><th>Dataset</th><th>Channel</th><th class="num">Sampling</th><th>Subjects</th><th>Labels</th></tr>
+            <tr><th>Dataset</th><th>Population</th><th>Channel</th><th class="num">Sampling</th><th>Used here</th><th>Labels</th></tr>
           </thead>
           <tbody>
             {
               datasetsTable.map((d) => (
                 <tr>
                   <td><span class="ds" style={`--c:${datasetColor[d.short]}`}>{d.name}</span><span class="sub mono">{d.source}</span></td>
+                  <td>{d.population}</td>
                   <td class="mono">{d.channel}</td>
                   <td class="num mono">{d.rate}</td>
                   <td>{d.subjects}</td>
@@ -101,7 +107,12 @@ const fmt = (d: number) => (d > 0 ? "+" : d < 0 ? "−" : "") + Math.abs(d).toFi
           </tbody>
         </table>
       </div>
-      <p class="note">All recordings are resampled to 100 Hz. Sleep-EDF keeps 30 minutes of wake before and after the sleep period, as in DeepSleepNet and TinySleepNet.</p>
+      <p class="note">
+        Sleep-EDF keeps 30 minutes of wake before and after the sleep period, as in DeepSleepNet and TinySleepNet, and its
+        stages 3 and 4 are merged into N3. A quality rule set before training excludes recordings with more than 5% of
+        samples saturated; it removed one ISRUC subject. The three datasets differ in population, equipment, channel and
+        sampling rate. That is not an obstacle here: it is what the thesis studies.
+      </p>
     </section>
 
     <section class="block">
@@ -130,7 +141,8 @@ const fmt = (d: number) => (d > 0 ? "+" : d < 0 ? "−" : "") + Math.abs(d).toFi
       </div>
       <p class="note">
         The reimplementation is 2.1 points of macro-F1 below the paper, inside the 5-point acceptance margin set before
-        training. Run by run, the LSTM is better in 14 of 15 runs (+4.3 points on average).
+        training. Run by run, the LSTM is better in 14 of 15 runs (+4.3 points on average), mostly in N1 (F1 from 35.5%
+        to 47.8%), REM and wake, the stages that need neighbouring epochs to be told apart.
       </p>
 
       <h2>B · Cross-dataset, no adaptation <span class="mono">macro-F1</span></h2>
@@ -164,9 +176,15 @@ const fmt = (d: number) => (d > 0 ? "+" : d < 0 ? "−" : "") + Math.abs(d).toFi
         Every pair with <b style="--c:#8fd3ff">Sleep-EDF (Fpz–Cz)</b> loses 6 to 18 points. <b style="--c:#f5c76b">ISRUC and HMC</b>,
         both recorded at C3, transfer to each other without loss, as hypothesized before training.
       </p>
-      <p class="note">One run of the HMC reference (fold 2, seed 0) stopped early; without it, that reference is 73.8%.</p>
+      <p class="note">
+        The channel is not the only difference: Sleep-EDF is also a healthy population, recorded in 1987–1991 and scored
+        with R&K, and this experiment does not separate those factors. Per stage, the largest losses are not in N1: when
+        the target is Sleep-EDF, wake F1 falls from 87.9% to 64.6% and 44.1%, and N3 drops 8 to 17 points whenever a pair
+        crosses the frontal and central leads. One run of the HMC reference (fold 2, seed 0) stopped early; without it,
+        that reference would be 73.8% and the conclusions would not change.
+      </p>
 
-      <h3 class="cm-title">Where the errors go <span class="mono">confusion matrices · % of each true stage</span></h3>
+      <h3 class="cm-title">Where the errors go <span class="mono">confusion matrices · summed over 3 seeds · % of each true stage</span></h3>
       <div class="cm-scroll">
         <div class="cm-grid">
           <span class="cm-corner mono">Train ↓ · Test →</span>
@@ -206,9 +224,9 @@ const fmt = (d: number) => (d > 0 ? "+" : d < 0 ? "−" : "") + Math.abs(d).toFi
       </div>
       <p class="cm-say mono" aria-live="polite">Rows: true stage (W, N1, N2, N3, REM, top to bottom). Columns: predicted stage. Hover a cell.</p>
       <ul class="findings">
-        <li><b>N1 is the hardest stage everywhere.</b> Only 20–49% of N1 epochs are recognised, the rest goes to W and N2.</li>
-        <li><b>Trained on Sleep-EDF, deep sleep is missed elsewhere.</b> N3 recall falls from 86% to 64% on ISRUC and 50% on HMC, mostly read as N2.</li>
-        <li><b>Trained on ISRUC or HMC, Sleep-EDF wake is lost.</b> W recall drops to 51% and 30%, and about a fifth of N2 is called N3.</li>
+        <li><b>The errors have a direction.</b> Models trained at C3 (ISRUC, HMC) read Sleep-EDF as deeper sleep: 19–20% of its N2 goes to N3, and HMC → Sleep-EDF recognises only 30% of wake.</li>
+        <li><b>The Sleep-EDF model does the opposite.</b> On the other datasets, 44–48% of N1 and 14–17% of N2 are called wake, and on HMC only half of N3 is recognised.</li>
+        <li><b>Consistent with the signal.</b> The frontal lead carries more power below 2 Hz: a C3 model can take it for slow waves, and a Fpz–Cz model finds less of it than it expects. Between ISRUC and HMC the matrices look like within-dataset ones.</li>
       </ul>
 
       <h2>C · Band-pass filter ablation <span class="mono">0.3–35 Hz · macro-F1</span></h2>
@@ -249,6 +267,18 @@ const fmt = (d: number) => (d > 0 ? "+" : d < 0 ? "−" : "") + Math.abs(d).toFi
         most of all when the target is HMC, the dataset with the most power below 0.3 Hz. Without the filter, N3 F1 on HMC
         falls from 63.1% to 38.9%.
       </p>
+      <p class="callout">
+        Without the filter, seed 2 had the best source validation of all six runs and the worst result on both targets.
+        Validation on the source dataset did not predict performance on the target, a warning for model selection in the
+        adaptation stage.
+      </p>
+
+      <h2>Hypotheses <span class="mono">registered before training</span></h2>
+      <ul class="hyp">
+        <li><span class="tag-h partial mono">partly confirmed</span>Performance drops when the model is tested on another dataset. True for every pair with Sleep-EDF, not between ISRUC and HMC.</li>
+        <li><span class="tag-h pending mono">next stage</span>Domain adaptation recovers part of the drop without target labels.</li>
+        <li><span class="tag-h no mono">not confirmed</span>N1 is the most affected stage. It dropped in five of six pairs but was the worst in only two; the largest loss was wake, with Sleep-EDF as target.</li>
+      </ul>
     </section>
 
     <section class="block two-col">
@@ -256,19 +286,31 @@ const fmt = (d: number) => (d > 0 ? "+" : d < 0 ? "−" : "") + Math.abs(d).toFi
       <div>
         <p class="big">Domain adaptation, on the same six pairs.</p>
         <p class="body">
-          DANN (feature alignment) and a joint feature–label alignment method will be compared against the source-only
-          baseline above, reporting the generalization gain next to its cost in parameters, training time and inference time.
+          DANN, which aligns the features of the two datasets, and a second method that also aligns the classes will be
+          added to the same model without changing its architecture. Both run on the six pairs with the same splits and
+          seeds, and are compared on the share of the drop they recover, per-stage F1 and computational cost. Aligning
+          classes matters because stage proportions differ between datasets, and aligning features alone can pull
+          different stages together.
+        </p>
+        <p class="body">
+          The filter ablation is repeated with adaptation, and a paired comparison by subject checks whether differences
+          between methods are larger than the variation between runs.
         </p>
         <ul class="checklist mono">
           <li class="done">Data loading and preprocessing pipeline</li>
           <li class="done">Baseline reproduction within dataset</li>
           <li class="done">Cross-dataset evaluation without adaptation</li>
           <li class="done">Band-pass filter ablation</li>
-          <li>Domain adaptation and benchmark</li>
+          <li>Domain adaptation (DANN and class-aware alignment)</li>
+          <li>Cost comparison and paired statistical comparison</li>
         </ul>
       </div>
     </section>
 
+    <p class="credits mono">
+      Undergraduate thesis in Computer Science, UTFPR Campo Mourão · Advisor: Prof. Diego Bertolini · Co-advisor: Rodrigo Hubner.
+      Not intended for clinical use.
+    </p>
     <footer class="end mono">
       <a class="glow" href={p.repo} target="_blank" rel="noopener">Code, configs and reproduction steps on GitHub ↗</a>
       <a class="glow" href="/#projects">← All projects</a>
@@ -403,7 +445,7 @@ const fmt = (d: number) => (d > 0 ? "+" : d < 0 ? "−" : "") + Math.abs(d).toFi
   }
   @media (min-width: 901px) {
     .swap {
-      min-height: 268px;
+      min-height: 318px;
     }
   }
   .tooltip {
@@ -1003,13 +1045,57 @@ const fmt = (d: number) => (d > 0 ? "+" : d < 0 ? "−" : "") + Math.abs(d).toFi
     box-shadow: 0 0 6px rgba(91, 227, 138, 0.7);
   }
 
+  .credits {
+    max-width: 1200px;
+    margin: clamp(80px, 12vh, 140px) auto 0;
+    padding: 0 clamp(20px, 5vw, 72px);
+    font-size: 12px;
+    line-height: 1.7;
+    letter-spacing: 0.03em;
+    color: var(--muted);
+  }
+  .hyp {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 0;
+    max-width: 900px;
+    border-top: 1px solid var(--line);
+  }
+  .hyp li {
+    display: grid;
+    grid-template-columns: 170px 1fr;
+    gap: 18px;
+    align-items: baseline;
+    padding: 16px 0;
+    border-bottom: 1px solid var(--line);
+    font-size: 15px;
+    line-height: 1.55;
+    color: #cfcfca;
+  }
+  .tag-h {
+    justify-self: start;
+    padding: 3px 9px;
+    border: 1px solid currentColor;
+    border-radius: 999px;
+    font-size: 10.5px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+  .tag-h.partial { color: #f5c76b; }
+  .tag-h.pending { color: var(--muted); }
+  .tag-h.no { color: #ff6370; }
+  @media (max-width: 700px) {
+    .hyp li { grid-template-columns: 1fr; gap: 8px; }
+  }
   .end {
     display: flex;
     flex-wrap: wrap;
     justify-content: space-between;
     gap: 20px;
     max-width: 1200px;
-    margin: clamp(80px, 12vh, 140px) auto 0;
+    margin: 28px auto 0;
     padding: 30px clamp(20px, 5vw, 72px) 40px;
     border-top: 1px solid var(--line);
     font-size: 13px;
