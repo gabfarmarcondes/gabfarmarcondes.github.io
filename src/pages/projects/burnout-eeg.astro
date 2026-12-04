@@ -1,0 +1,485 @@
+---
+// "Detecting Burnout via EEG" page: thermometer, red head with the 14 Emotiv
+// channels, and the frequencies the model attended to.
+import Base from "../../layouts/Base.astro";
+import "../../styles/project.css";
+import { projects } from "../../data/projects";
+import { channels, splitStudy, svmComparison, svmMatrix } from "../../data/burnout";
+
+const p = projects.find((x) => x.slug === "burnout-eeg")!;
+const hzTicks = [0, 4, 8, 13, 20, 30];
+---
+
+<Base title={`${p.title} — Gabriel Farias`} description={p.short}>
+  <canvas class="dots" aria-hidden="true"></canvas>
+
+  <main class="pp burn" style="--accent:#ff5f57">
+    <section class="hero">
+      <nav class="topbar mono">
+        <a class="glow" href="/#projects">← All projects</a>
+        <a class="glow" href={p.repo} target="_blank" rel="noopener">Code on GitHub ↗</a>
+      </nav>
+
+      <div class="hero-grid">
+        <div class="hero-text">
+          <p class="kicker mono">EEG · Few-shot learning · XAI <span class="status live">ready</span></p>
+          <h1 style={`view-transition-name: title-${p.slug}`}>{p.title}</h1>
+          <p class="lead">
+            Telling rest from high mental workload in people the model has never seen, from a 14-channel consumer
+            headset, with a prototypical network and a map of what it looked at.
+          </p>
+          <div class="states" role="group" aria-label="Recording">
+            <button class="mono" data-state="rest">Rest</button>
+            <button class="mono" data-state="load">Workload</button>
+          </div>
+          <p class="state-text"></p>
+        </div>
+
+        <div class="stage-wrap">
+          <div class="stage">
+            {
+              channels.map((c) => (
+                <button class="ch mono" data-ch={c.name} aria-label={`${c.name}, ${c.area}`}>
+                  <i />
+                  <span>{c.name}</span>
+                </button>
+              ))
+            }
+            <span class="thermo-label mono">mental load</span>
+            <span class="low-band" aria-hidden="true"><em class="mono">most attention</em></span>
+            <span class="beta-band" aria-hidden="true"><em class="mono">beta, 13–30 Hz</em></span>
+            {hzTicks.map((h) => <span class="hz mono" data-hz={h}>{h}{h === 30 ? " Hz" : ""}</span>)}
+          </div>
+          <p class="readout mono">Head: beta power of one recording (approximate). Bottom: where the model looked, by frequency. Hover a channel.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="block">
+      <p class="callout">
+        <b>Workload, not a burnout diagnosis.</b> The STEW dataset records people at rest and while they do a demanding
+        multitasking test. The project calls the high-workload class "burnout", but what the data captures is acute
+        mental load during a few minutes, not the clinical syndrome.
+      </p>
+    </section>
+
+    <section class="block">
+      <p class="block-kicker mono">01 · Data</p>
+      <dl class="facts">
+        <div><dt class="mono">Dataset</dt><dd>STEW, Simultaneous Task EEG Workload: 48 participants</dd></div>
+        <div><dt class="mono">Recording</dt><dd>2.5 minutes at rest and 2.5 minutes during the SIMKAP multitasking test</dd></div>
+        <div><dt class="mono">Headset</dt><dd>Emotiv EPOC, 14 channels, 128 Hz</dd></div>
+        <div><dt class="mono">Channels</dt><dd class="mono chlist">{channels.map((c) => c.name).join(" · ")}</dd></div>
+      </dl>
+    </section>
+
+    <section class="block two-col">
+      <p class="block-kicker mono">02 · Model</p>
+      <div>
+        <p class="big">Learn a distance, not a boundary.</p>
+        <p class="body">
+          The signal is band-passed to 1–40 Hz and cut into 4-second windows, and each window becomes a spectrogram of 14
+          channels × 33 frequencies × 17 time steps. A small CNN turns it into an embedding. The average embedding of each
+          class is its prototype, and a new window gets the class of the nearest prototype.
+        </p>
+        <p class="body">
+          Grad-CAM over the spectrogram shows which frequencies and moments drove a decision, a topographic map shows the
+          beta power over the scalp, and a FastAPI app in Docker takes an EEG file and returns the diagnosis with both
+          images.
+        </p>
+      </div>
+    </section>
+
+    <section class="block">
+      <p class="block-kicker mono">03 · Results</p>
+      <h2 style="margin-top:0">Two ways of splitting the data <span class="mono">accuracy · 5 training runs each</span></h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Split</th><th>What it means</th><th class="num">Accuracy</th></tr></thead>
+          <tbody>
+            {
+              splitStudy.map((r) => (
+                <tr class:list={[{ best: r.main }]}>
+                  <td>{r.name}</td>
+                  <td class="what">{r.how}</td>
+                  <td class="num mono">{r.acc.toFixed(1)}%<span class="sd"> ± {r.sd.toFixed(1)}</span></td>
+                </tr>
+              ))
+            }
+          </tbody>
+        </table>
+      </div>
+      <p class="note">
+        Holding out unseen people scored higher than the shuffled split, which usually goes the other way. With a single
+        fixed group of about ten test participants, those people may simply be easier; the project keeps subject isolation
+        because it is the only split that says something about new users.
+      </p>
+
+      <h2>Against a linear SVM <span class="mono">separate run · same subject split</span></h2>
+      <div class="svm">
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Model</th><th class="num">Accuracy</th><th class="num">F1</th></tr></thead>
+            <tbody>
+              <tr class="best"><td>Prototypical network</td><td class="num mono">{svmComparison.fewshot.toFixed(1)}%</td><td class="num mono">{svmComparison.fewF1}</td></tr>
+              <tr><td>Linear SVM, flattened spectrogram</td><td class="num mono">{svmComparison.svm.toFixed(1)}%</td><td class="num mono">{svmComparison.svmF1}</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <figure class="mini-cm">
+          <figcaption class="mono">SVM · test windows</figcaption>
+          <div class="mini-grid">
+            <span class="ax mono"></span><span class="ax mono">pred. rest</span><span class="ax mono">pred. load</span>
+            <span class="ax mono">rest</span><span class="c ok mono">{svmMatrix[0][0]}</span><span class="c bad mono">{svmMatrix[0][1]}</span>
+            <span class="ax mono">load</span><span class="c bad mono">{svmMatrix[1][0]}</span><span class="c ok mono">{svmMatrix[1][1]}</span>
+          </div>
+          <p class="note">113 rest windows called workload: the SVM's main failure on new people.</p>
+        </figure>
+      </div>
+      <p class="note">This comparison was run separately from the split study, which is why the network scores 89.4% here and 92.4% above.</p>
+    </section>
+
+    <section class="block two-col">
+      <p class="block-kicker mono">04 · What it looked at</p>
+      <div>
+        <p class="big">The attention sits below 8 Hz, not in beta.</p>
+        <p class="body">
+          The repository reads the Grad-CAM as beta activity (13–30 Hz), a common marker of stress. Its own attention map
+          puts most of the weight below 2 Hz and around 5–6 Hz, which is the profile drawn at the top of this page. On
+          frontal channels of a headset like the Emotiv, the lowest frequencies are where eye blinks and eye movements
+          show up, and a multitasking test changes how people move their eyes.
+        </p>
+        <p class="body">
+          So the model may be detecting the task through the eyes as much as through the brain. The next check is to
+          remove ocular artifacts (ICA or regression on the frontal channels), retrain, and see whether the accuracy holds
+          and the attention moves.
+        </p>
+      </div>
+    </section>
+
+    <section class="block two-col">
+      <p class="block-kicker mono">05 · Limits</p>
+      <div>
+        <p class="body" style="margin-top:0">
+          One fixed train/test split by participant order and 48 people: a leave-subjects-out cross-validation would give a
+          steadier estimate. A simple band-power baseline would show how much the deep model adds. Workload during a test
+          is not burnout, and a consumer headset is not a clinical EEG.
+        </p>
+      </div>
+    </section>
+
+    <p class="credits mono">
+      The rest/workload switch and the thermometer are illustrations. The head colours and the frequency profile are
+      approximate readings of the repository's topographic map and Grad-CAM figure.
+    </p>
+    <footer class="end mono">
+      <a class="glow" href={p.repo} target="_blank" rel="noopener">Code, web app and reports on GitHub ↗</a>
+      <a class="glow" href="/#projects">← All projects</a>
+    </footer>
+  </main>
+</Base>
+
+<script>
+  import { initBurnout } from "../../scripts/burnout";
+  try {
+    initBurnout({
+      canvas: document.querySelector<HTMLCanvasElement>("canvas.dots")!,
+      stage: document.querySelector<HTMLElement>(".stage")!,
+      stateButtons: document.querySelectorAll<HTMLButtonElement>("[data-state]"),
+      stateText: document.querySelector<HTMLElement>(".state-text")!,
+      readout: document.querySelector<HTMLElement>(".readout")!,
+    });
+  } catch (err) {
+    console.warn("WebGL unavailable", err);
+    document.documentElement.classList.add("no-webgl");
+  }
+</script>
+
+<style>
+  .dots {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100vh;
+    z-index: 1;
+    pointer-events: none;
+  }
+  .burn {
+    position: relative;
+    z-index: 3;
+  }
+  .hero {
+    min-height: 90vh;
+    padding: 0 clamp(20px, 5vw, 72px) 20px;
+    display: flex;
+    flex-direction: column;
+  }
+  .topbar {
+    display: flex;
+    justify-content: space-between;
+    padding: 20px 0;
+    font-size: 13px;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+  }
+  .hero-grid {
+    flex: 1;
+    display: grid;
+    grid-template-columns: minmax(300px, 0.85fr) 1.15fr;
+    gap: clamp(24px, 4vw, 64px);
+    align-items: center;
+  }
+  .kicker {
+    display: flex;
+    gap: 16px;
+    align-items: center;
+    margin: 0 0 16px;
+    font-size: 12px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--accent);
+  }
+  h1 {
+    margin: 0;
+    font-size: clamp(38px, 4.8vw, 74px);
+    font-weight: 500;
+    letter-spacing: -0.045em;
+    line-height: 0.97;
+  }
+  .lead {
+    margin: 22px 0 0;
+    max-width: 44ch;
+    font-size: 17px;
+    line-height: 1.55;
+    color: #bdbdb8;
+  }
+  .states {
+    display: flex;
+    gap: 6px;
+    margin-top: 30px;
+  }
+  .states button {
+    padding: 9px 16px;
+    background: rgba(255, 255, 255, 0.02);
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    color: var(--muted);
+    font-size: 12px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    transition: color 0.2s, border-color 0.2s, background 0.2s;
+  }
+  .states button:hover {
+    color: var(--fg);
+  }
+  .states button:global(.is-on) {
+    color: #000;
+    background: var(--accent);
+    border-color: var(--accent);
+    box-shadow: 0 0 16px rgba(255, 95, 87, 0.5);
+  }
+  .state-text {
+    min-height: 3em;
+    margin: 14px 0 0;
+    max-width: 44ch;
+    font-size: 14px;
+    line-height: 1.5;
+    color: #cfcfca;
+  }
+
+  .stage {
+    position: relative;
+    height: min(74vh, 700px);
+    min-height: 460px;
+    opacity: var(--labels, 1);
+  }
+  .ch {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 0;
+    height: 0;
+    padding: 0;
+    background: none;
+    border: 0;
+    color: #fff;
+  }
+  .ch i {
+    position: absolute;
+    left: -6px;
+    top: -6px;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    border: 1.5px solid #fff;
+    background: rgba(0, 0, 0, 0.55);
+    box-shadow: 0 0 8px rgba(255, 255, 255, 0.4);
+    transition: transform 0.25s, box-shadow 0.25s;
+  }
+  .ch span {
+    position: absolute;
+    left: 10px;
+    top: -18px;
+    font-size: 10.5px;
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+    paint-order: stroke;
+    -webkit-text-stroke: 3px #000;
+    color: #fff;
+  }
+  .ch:global(.is-on) i,
+  .ch:hover i,
+  .ch:focus-visible i {
+    transform: scale(1.5);
+    box-shadow: 0 0 14px #ff5f57;
+    border-color: #ff9a6b;
+  }
+  .ch::after {
+    /* bigger hit area */
+    content: "";
+    position: absolute;
+    left: -14px;
+    top: -14px;
+    width: 28px;
+    height: 28px;
+  }
+  .thermo-label {
+    position: absolute;
+    left: 0;
+    top: 0;
+    transform-origin: center;
+    font-size: 10.5px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: #8a8a86;
+    white-space: nowrap;
+    translate: -50% 0;
+  }
+  .beta-band,
+  .low-band {
+    position: absolute;
+    border-top: 1px dashed rgba(255, 255, 255, 0.3);
+    background: rgba(255, 255, 255, 0.03);
+    pointer-events: none;
+  }
+  .low-band {
+    border-top-color: rgba(255, 140, 100, 0.8);
+    background: rgba(255, 95, 87, 0.06);
+  }
+  .beta-band em,
+  .low-band em {
+    position: absolute;
+    left: 0;
+    top: -18px;
+    font-size: 10px;
+    font-style: normal;
+    letter-spacing: 0.06em;
+    color: #8a8a86;
+    white-space: nowrap;
+  }
+  .low-band em {
+    color: #ff9a6b;
+  }
+  .hz {
+    position: absolute;
+    left: 0;
+    top: 0;
+    translate: -50% 0;
+    font-size: 10px;
+    color: #6a6a65;
+  }
+  .readout {
+    min-height: 1.6em;
+    margin: 18px 0 0;
+    font-size: 12px;
+    letter-spacing: 0.03em;
+    color: #8a8a86;
+    opacity: var(--labels, 1);
+  }
+  .readout :global(b) {
+    color: #ff9a6b;
+    font-weight: 500;
+  }
+  :global(.no-webgl) .stage-wrap {
+    display: none;
+  }
+
+  .callout b {
+    font-weight: 500;
+  }
+  .chlist {
+    font-size: 13px !important;
+    line-height: 1.7;
+  }
+  td.what {
+    white-space: normal;
+    color: var(--muted);
+    font-size: 14px;
+  }
+  .sd {
+    color: #6a6a65;
+    font-size: 12px;
+  }
+  .svm {
+    display: grid;
+    grid-template-columns: 1.4fr 1fr;
+    gap: clamp(20px, 4vw, 48px);
+    align-items: start;
+  }
+  .mini-cm {
+    margin: 0;
+    padding: 14px 16px;
+    background: rgba(0, 0, 0, 0.7);
+    border: 1px solid var(--line);
+  }
+  .mini-cm figcaption {
+    font-size: 10.5px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 10px;
+  }
+  .mini-grid {
+    display: grid;
+    grid-template-columns: 50px 1fr 1fr;
+    gap: 3px;
+    align-items: center;
+  }
+  .mini-grid .ax {
+    font-size: 10px;
+    color: #6a6a65;
+    text-align: center;
+  }
+  .mini-grid .c {
+    padding: 14px 0;
+    text-align: center;
+    font-size: 15px;
+    border-radius: 2px;
+  }
+  .c.ok {
+    background: rgba(255, 95, 87, 0.45);
+    color: #fff;
+  }
+  .c.bad {
+    background: rgba(255, 95, 87, 0.12);
+    color: #cfcfca;
+  }
+
+  @media (max-width: 900px) {
+    .hero-grid {
+      grid-template-columns: 1fr;
+    }
+    .stage {
+      height: 520px;
+    }
+    .svm {
+      grid-template-columns: 1fr;
+    }
+  }
+  @media (max-width: 600px) {
+    /* the head is small on phones: keep the electrode dots, drop the names */
+    .ch span {
+      display: none;
+    }
+  }
+</style>
