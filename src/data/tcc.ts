@@ -80,3 +80,24 @@ export const expC = [
   { scenario: "Sleep-EDF → ISRUC", from: "Sleep-EDF", to: "ISRUC", filtered: "62.8", fSd: "0.8", raw: "58.9", rSd: "4.2", diff: 3.9, diffSd: "4.9" },
   { scenario: "Sleep-EDF → HMC", from: "Sleep-EDF", to: "HMC", filtered: "61.9", fSd: "1.3", raw: "53.4", rSd: "6.2", diff: 8.5, diffSd: "6.3" },
 ];
+
+// Experiment B confusion matrices (row-normalised, % of the true stage).
+// Rows of the grid: training dataset; columns: test dataset.
+export const STAGES = ["W", "N1", "N2", "N3", "REM"];
+export const confusionGrid: { from: string; to: string; f1: string; m: number[][] }[][] = [
+  [
+    { from: "Sleep-EDF", to: "Sleep-EDF", f1: "77.9", m: [[83, 11, 3, 1, 2], [14, 48, 26, 0, 13], [0, 2, 90, 4, 3], [0, 0, 14, 86, 0], [1, 6, 13, 0, 80]] },
+    { from: "Sleep-EDF", to: "ISRUC", f1: "62.8", m: [[90, 3, 6, 0, 1], [44, 20, 30, 0, 6], [14, 7, 71, 2, 6], [8, 0, 26, 64, 1], [6, 10, 20, 0, 63]] },
+    { from: "Sleep-EDF", to: "HMC", f1: "61.9", m: [[88, 10, 2, 0, 0], [48, 32, 16, 1, 3], [17, 5, 73, 3, 2], [17, 0, 33, 50, 0], [3, 15, 18, 0, 64]] },
+  ],
+  [
+    { from: "ISRUC", to: "Sleep-EDF", f1: "64.0", m: [[51, 13, 8, 11, 17], [14, 37, 12, 2, 36], [1, 5, 69, 19, 7], [0, 0, 1, 99, 0], [0, 6, 7, 0, 86]] },
+    { from: "ISRUC", to: "ISRUC", f1: "68.7", m: [[86, 6, 3, 0, 4], [21, 44, 19, 1, 15], [4, 8, 62, 5, 21], [0, 0, 18, 79, 2], [4, 5, 13, 0, 77]] },
+    { from: "ISRUC", to: "HMC", f1: "73.7", m: [[94, 6, 0, 0, 0], [29, 49, 14, 1, 7], [2, 14, 70, 9, 5], [0, 0, 17, 82, 0], [1, 11, 6, 0, 81]] },
+  ],
+  [
+    { from: "HMC", to: "Sleep-EDF", f1: "59.5", m: [[30, 20, 30, 14, 7], [11, 39, 25, 1, 23], [0, 3, 68, 20, 9], [0, 0, 1, 99, 0], [0, 3, 9, 0, 88]] },
+    { from: "HMC", to: "ISRUC", f1: "69.0", m: [[73, 21, 6, 0, 1], [13, 39, 36, 0, 12], [4, 4, 74, 5, 13], [0, 0, 15, 84, 1], [1, 6, 15, 0, 79]] },
+    { from: "HMC", to: "HMC", f1: "69.8", m: [[79, 17, 2, 0, 2], [19, 42, 28, 0, 12], [2, 11, 75, 4, 9], [1, 0, 27, 71, 0], [1, 12, 6, 0, 82]] },
+  ],
+];

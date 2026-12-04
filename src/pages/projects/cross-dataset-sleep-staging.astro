@@ -3,7 +3,7 @@
 // template in [slug].astro skips this slug).
 import Base from "../../layouts/Base.astro";
 import { projects } from "../../data/projects";
-import { channels, datasetsTable, datasetColor, expA, expB, expC } from "../../data/tcc";
+import { channels, datasetsTable, datasetColor, expA, expB, expC, confusionGrid, STAGES } from "../../data/tcc";
 
 const p = projects.find((x) => x.slug === "cross-dataset-sleep-staging")!;
 const MAX_DIFF = 20; // scale of the difference bars, in points
@@ -166,6 +166,51 @@ const fmt = (d: number) => (d > 0 ? "+" : d < 0 ? "−" : "") + Math.abs(d).toFi
       </p>
       <p class="note">One run of the HMC reference (fold 2, seed 0) stopped early; without it, that reference is 73.8%.</p>
 
+      <h3 class="cm-title">Where the errors go <span class="mono">confusion matrices · % of each true stage</span></h3>
+      <div class="cm-scroll">
+        <div class="cm-grid">
+          <span class="cm-corner mono">Train ↓ · Test →</span>
+          {confusionGrid[0].map((c) => <span class="cm-col mono"><span class="ds" style={`--c:${datasetColor[c.to]}`}>{c.to}</span></span>)}
+          {
+            confusionGrid.map((row) => (
+              <>
+                <span class="cm-row mono"><span class="ds" style={`--c:${datasetColor[row[0].from]}`}>{row[0].from}</span></span>
+                {row.map((c) => (
+                  <figure class:list={["cm", { within: c.from === c.to }]} style={`--c:${datasetColor[c.to]}`}>
+                    <figcaption class="mono">
+                      {c.from === c.to ? "within" : `${c.from} → ${c.to}`}
+                      <b>{c.f1}</b>
+                    </figcaption>
+                    <div class="cm-cells">
+                      {c.m.map((r, i) =>
+                        r.map((v, j) => (
+                          <span
+                            class:list={["cell", { diag: i === j, hi: v >= 45 }]}
+                            style={`--v:${((v / 100) ** 1.25).toFixed(3)}`}
+                            data-say={i === j
+                              ? `${c.from === c.to ? c.from + ", within" : c.from + " → " + c.to}: ${v}% of ${STAGES[i]} epochs correctly classified`
+                              : `${c.from === c.to ? c.from + ", within" : c.from + " → " + c.to}: ${v}% of ${STAGES[i]} epochs classified as ${STAGES[j]}`}
+                          >
+                            {v}
+                          </span>
+                        )),
+                      )}
+                    </div>
+                    <div class="cm-axis mono">{STAGES.map((st) => <span>{st}</span>)}</div>
+                  </figure>
+                ))}
+              </>
+            ))
+          }
+        </div>
+      </div>
+      <p class="cm-say mono" aria-live="polite">Rows: true stage (W, N1, N2, N3, REM, top to bottom). Columns: predicted stage. Hover a cell.</p>
+      <ul class="findings">
+        <li><b>N1 is the hardest stage everywhere.</b> Only 20–49% of N1 epochs are recognised, the rest goes to W and N2.</li>
+        <li><b>Trained on Sleep-EDF, deep sleep is missed elsewhere.</b> N3 recall falls from 86% to 64% on ISRUC and 50% on HMC, mostly read as N2.</li>
+        <li><b>Trained on ISRUC or HMC, Sleep-EDF wake is lost.</b> W recall drops to 51% and 30%, and about a fifth of N2 is called N3.</li>
+      </ul>
+
       <h2>C · Band-pass filter ablation <span class="mono">0.3–35 Hz · macro-F1</span></h2>
       <div class="table-wrap">
         <table class="diff-table">
@@ -233,6 +278,14 @@ const fmt = (d: number) => (d > 0 ? "+" : d < 0 ? "−" : "") + Math.abs(d).toFi
 
 <script>
   import { initBrain, drawStaticBrain } from "../../scripts/brain";
+
+  // confusion matrices: describe the hovered cell in words
+  const say = document.querySelector<HTMLElement>(".cm-say")!;
+  const idle = say.textContent;
+  document.querySelectorAll<HTMLElement>(".cm .cell").forEach((cell) => {
+    cell.addEventListener("pointerenter", () => (say.textContent = cell.dataset.say!));
+    cell.addEventListener("pointerleave", () => (say.textContent = idle));
+  });
   const canvas = document.querySelector<HTMLCanvasElement>("canvas.dots")!;
   const stage = document.querySelector<HTMLElement>(".stage")!;
   try {
@@ -773,6 +826,152 @@ const fmt = (d: number) => (d > 0 ? "+" : d < 0 ? "−" : "") + Math.abs(d).toFi
   .callout b {
     font-weight: 500;
     color: var(--c);
+  }
+
+  /* ---------- confusion matrices ---------- */
+  .cm-title {
+    margin: 48px 0 16px;
+    font-size: 18px;
+    font-weight: 500;
+    letter-spacing: -0.01em;
+  }
+  .cm-title .mono {
+    margin-left: 10px;
+    font-size: 11px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--muted);
+    font-weight: 400;
+  }
+  .cm-scroll {
+    overflow-x: auto;
+    padding-bottom: 4px;
+  }
+  .cm-grid {
+    min-width: 680px;
+    max-width: 900px;
+    display: grid;
+    grid-template-columns: 92px repeat(3, 1fr);
+    gap: 12px 14px;
+    align-items: center;
+  }
+  .cm-corner {
+    font-size: 10px !important;
+    white-space: nowrap;
+  }
+  .cm-corner,
+  .cm-col,
+  .cm-row {
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .cm-col {
+    text-align: center;
+  }
+  .cm-col .ds,
+  .cm-row .ds {
+    color: var(--fg);
+  }
+  .cm {
+    margin: 0;
+    padding: 10px 10px 8px;
+    background: rgba(0, 0, 0, 0.7);
+    border: 1px solid var(--line);
+  }
+  .cm.within {
+    border-color: rgba(255, 143, 180, 0.45);
+  }
+  .cm figcaption {
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 8px;
+    font-size: 10.5px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .cm figcaption b {
+    font-weight: 500;
+    color: var(--fg);
+  }
+  .cm figcaption b::after {
+    content: " F1";
+    color: var(--muted);
+    font-weight: 400;
+  }
+  .cm-cells {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 2px;
+  }
+  .cell {
+    aspect-ratio: 1;
+    display: grid;
+    place-items: center;
+    font: 10px var(--mono);
+    color: #6a6a6d;
+    background: rgba(255, 143, 180, calc(var(--v) * 0.9));
+    border-radius: 2px;
+    transition: transform 0.15s, box-shadow 0.15s;
+  }
+  .cell.hi {
+    color: #fff;
+  }
+  .cell.diag {
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.35);
+  }
+  .cell:hover {
+    transform: scale(1.18);
+    box-shadow: 0 0 0 1px #fff, 0 0 12px rgba(255, 143, 180, 0.7);
+    position: relative;
+    z-index: 1;
+  }
+  .cm-axis {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    margin-top: 5px;
+    font-size: 9.5px;
+    text-align: center;
+    color: #6a6a65;
+  }
+  .cm-say {
+    min-height: 1.5em;
+    margin: 14px 0 0;
+    font-size: 12.5px;
+    letter-spacing: 0.03em;
+    color: #cfcfca;
+  }
+  .findings {
+    margin: 22px 0 0;
+    padding: 0;
+    list-style: none;
+    display: grid;
+    gap: 10px;
+    max-width: 80ch;
+  }
+  .findings li {
+    padding-left: 18px;
+    position: relative;
+    font-size: 15px;
+    line-height: 1.55;
+    color: #bdbdb8;
+  }
+  .findings li::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 0.62em;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #ff8fb4;
+    box-shadow: 0 0 6px #ff8fb4;
+  }
+  .findings b {
+    font-weight: 500;
+    color: var(--fg);
   }
 
   .checklist {
