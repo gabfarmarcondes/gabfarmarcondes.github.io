@@ -2,7 +2,7 @@
 // - organs: which organs of the body light up for this project
 // - signals: physiological signals the project uses
 // - repo: GitHub URL (leave undefined while the project has no public repo)
-// - status: "live" (done / demo available) or "wip" (in development)
+// - status: "live" (done / demo available), "wip" (in development) or "idea" (no code yet)
 // - category: "signals" (physiological signals) or "other"
 
 export type OrganKey = "brain" | "eyes" | "muscles" | "heart" | "lungs";
@@ -15,7 +15,7 @@ export interface Project {
   signals: string[];
   stack: string[];
   repo?: string;
-  status: "live" | "wip";
+  status: "live" | "wip" | "idea";
   category: "signals" | "other";
 }
 
@@ -76,7 +76,7 @@ export const projects: Project[] = [
     organs: ["heart"],
     signals: ["ECG"],
     stack: ["PyTorch"],
-    status: "wip",
+    status: "idea",
     category: "signals",
   },
   {
@@ -87,7 +87,7 @@ export const projects: Project[] = [
     organs: ["heart"],
     signals: ["ECG"],
     stack: ["ResNet18", "scikit-learn"],
-    status: "wip",
+    status: "idea",
     category: "signals",
   },
   {
@@ -98,7 +98,7 @@ export const projects: Project[] = [
     organs: ["brain", "eyes", "muscles", "heart", "lungs"],
     signals: ["EEG", "EOG", "EMG", "ECG", "Resp"],
     stack: ["PhysioNet 2018", "Agents"],
-    status: "wip",
+    status: "idea",
     category: "signals",
   },
   {
@@ -126,6 +126,8 @@ export const projects: Project[] = [
     category: "other",
   },
 ];
+
+export const statusLabel: Record<Project["status"], string> = { live: "ready", wip: "in progress", idea: "idea" };
 
 export const organInfo: Record<OrganKey, { label: string; signal: string; color: string }> = {
   brain: { label: "Brain", signal: "EEG", color: "#ff8fb4" },

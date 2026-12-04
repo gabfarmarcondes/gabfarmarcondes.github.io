@@ -1,8 +1,8 @@
 ---
-// Placeholder project page. Each project will get its own visual identity
-// later; for now they all share this minimal template.
+// Page for projects that are still only an idea: title, description and a
+// dotted road barrier saying there is nothing to show yet.
 import Base from "../../layouts/Base.astro";
-import { projects, organInfo } from "../../data/projects";
+import { projects, organInfo, statusLabel } from "../../data/projects";
 
 export function getStaticPaths() {
   // projects that have their own page in this folder
@@ -14,28 +14,72 @@ export function getStaticPaths() {
 
 const { project: p } = Astro.props;
 const accent = p.organs.length ? organInfo[p.organs[0]].color : "#f2f2ee";
+
+// ---------- dotted barrier (built once, at build time) ----------
+type Dot = { x: number; y: number; r: number; c: string; d: number };
+const dots: Dot[] = [];
+let seed = 7;
+const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+const YEL = "#f5c518", DIM = "#3b3a30", HAT = "#ffd84a";
+const STEP = 5.2;
+function fill(x0: number, y0: number, x1: number, y1: number, color: (x: number, y: number) => string, inside = (_x: number, _y: number) => true) {
+  for (let y = y0; y <= y1; y += STEP)
+    for (let x = x0; x <= x1; x += STEP) {
+      const jx = x + (rnd() - 0.5) * 1.6, jy = y + (rnd() - 0.5) * 1.6;
+      if (!inside(jx, jy)) continue;
+      dots.push({ x: jx, y: jy, r: 1.55 + rnd() * 0.5, c: color(jx, jy), d: rnd() });
+    }
+}
+const stripes = (x: number, y: number) => (((x + (y - 40) * 0.9) % 56) + 56) % 56 < 28 ? YEL : DIM;
+// legs: back pair (dimmer, behind) then front pair, slightly splayed
+const leg = (top: number, bottom: number, xt: number, xb: number, w: number, c: string) =>
+  fill(Math.min(xt, xb) - w, top, Math.max(xt, xb) + w, bottom, () => c, (x, y) => {
+    const t = (y - top) / (bottom - top), cx = xt + (xb - xt) * t;
+    return Math.abs(x - cx) <= w / 2;
+  });
+leg(80, 214, 108, 112, 13, "#8a7215");
+leg(80, 214, 372, 368, 13, "#8a7215");
+// top board
+fill(52, 40, 428, 74, stripes);
+// front legs
+leg(74, 236, 92, 80, 17, YEL);
+leg(74, 236, 388, 400, 17, YEL);
+// lower board
+fill(40, 118, 440, 152, stripes);
+// hard hat resting on the top-left corner
+fill(18, 4, 86, 44, () => HAT, (x, y) => ((x - 52) / 31) ** 2 + ((y - 42) / 36) ** 2 <= 1 && y <= 40);
+fill(14, 38, 96, 46, () => HAT, (x, y) => ((x - 54) / 41) ** 2 + ((y - 42) / 5) ** 2 <= 1);
+// bolts
+const bolts = [[60, 49], [60, 65], [420, 49], [420, 65], [48, 127], [48, 143], [432, 127], [432, 143]];
 ---
 
 <Base title={`${p.title} — Gabriel Farias`} description={p.short}>
   <main style={`--accent:${accent}`}>
-    <a class="back mono" href="/#projects">← All projects</a>
+    <a class="back mono glow" href="/#projects">← All projects</a>
     <p class="kicker mono">
       {p.signals.length ? p.signals.join(" · ") : "Project"}
-      <span class={`status ${p.status}`}>{p.status === "live" ? "ready" : "in progress"}</span>
+      <span class={`status ${p.status}`}>{statusLabel[p.status]}</span>
     </p>
     <h1 style={`view-transition-name: title-${p.slug}`}>{p.title}</h1>
     <p class="lead">{p.short}</p>
-    <ul class="stack mono">{p.stack.map((s) => <li>{s}</li>)}</ul>
-    {
-      p.repo ? (
-        <a class="repo mono" href={p.repo} target="_blank" rel="noopener">
-          View on GitHub ↗
-        </a>
-      ) : (
-        <p class="repo-none mono">Repository coming soon</p>
-      )
-    }
-    <div class="soon mono">Full case study in progress</div>
+
+    <figure class="barrier">
+      <svg viewBox="0 0 460 244" role="img" aria-label="Road barrier with a hard hat: under construction">
+        {
+          dots.map((d) => (
+            <circle cx={d.x.toFixed(1)} cy={d.y.toFixed(1)} r={d.r.toFixed(2)} fill={d.c} style={`--d:${d.d.toFixed(3)}`} />
+          ))
+        }
+        {bolts.map(([x, y]) => <circle class="bolt" cx={x} cy={y} r="2.1" />)}
+      </svg>
+      <figcaption>
+        <p class="mono tag">Under construction · idea only</p>
+        <p class="say">
+          This project is still being shaped. There is no repository, code or results yet: just the idea described
+          above. This page will fill in once work starts.
+        </p>
+      </figcaption>
+    </figure>
   </main>
 </Base>
 
@@ -54,7 +98,7 @@ const accent = p.organs.length ? organInfo[p.organs[0]].color : "#f2f2ee";
     color: var(--fg);
   }
   .kicker {
-    margin: 18vh 0 16px;
+    margin: 16vh 0 16px;
     display: flex;
     gap: 16px;
     align-items: center;
@@ -62,6 +106,20 @@ const accent = p.organs.length ? organInfo[p.organs[0]].color : "#f2f2ee";
     letter-spacing: 0.12em;
     text-transform: uppercase;
     color: var(--accent);
+  }
+  .kicker .status {
+    font-size: 10px;
+    color: #f5c518;
+  }
+  .kicker .status::before {
+    content: "";
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    margin-right: 6px;
+    border: 1px dashed #f5c518;
+    border-radius: 50%;
+    vertical-align: 1px;
   }
   h1 {
     margin: 0;
@@ -77,41 +135,62 @@ const accent = p.organs.length ? organInfo[p.organs[0]].color : "#f2f2ee";
     line-height: 1.55;
     color: #bdbdb8;
   }
-  .stack {
-    list-style: none;
-    padding: 0;
-    margin: 28px 0 0;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    font-size: 11px;
+
+  .barrier {
+    margin: 64px 0 0;
+    display: grid;
+    grid-template-columns: minmax(240px, 380px) 1fr;
+    gap: clamp(20px, 4vw, 48px);
+    align-items: center;
   }
-  .stack li {
-    padding: 4px 10px;
-    border: 1px solid var(--line);
-    border-radius: 999px;
+  .barrier svg {
+    width: 100%;
+    display: block;
+    overflow: visible;
   }
-  .repo,
-  .repo-none {
-    display: inline-block;
-    margin-top: 40px;
-    font-size: 13px;
+  .barrier circle {
+    opacity: 0;
+    animation: drop 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+    animation-delay: calc(var(--d) * 1.1s + 0.15s);
   }
-  .repo {
-    text-decoration: none;
-    border-bottom: 1px solid var(--accent);
-    padding-bottom: 2px;
+  .barrier .bolt {
+    fill: #f2f2ee;
+    animation-delay: 1.35s;
+    filter: drop-shadow(0 0 2px #fff);
   }
-  .repo-none {
+  @keyframes drop {
+    from {
+      opacity: 0;
+      transform: translateY(-14px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  .tag {
+    margin: 0;
+    font-size: 12px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: #f5c518;
+  }
+  .say {
+    margin: 12px 0 0;
+    max-width: 38ch;
+    font-size: 15px;
+    line-height: 1.6;
     color: var(--muted);
   }
-  .soon {
-    margin-top: 80px;
-    padding-top: 20px;
-    border-top: 1px solid var(--line);
-    font-size: 11px;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    color: #55554f;
+  @media (max-width: 700px) {
+    .barrier {
+      grid-template-columns: 1fr;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .barrier circle {
+      animation: none;
+      opacity: 1;
+    }
   }
 </style>

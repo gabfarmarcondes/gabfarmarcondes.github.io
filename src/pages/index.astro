@@ -1,6 +1,6 @@
 ---
 import Base from "../layouts/Base.astro";
-import { projects, organInfo, type OrganKey } from "../data/projects";
+import { projects, organInfo, statusLabel, type OrganKey } from "../data/projects";
 import { site } from "../data/site";
 
 const organsWithProjects = (Object.keys(organInfo) as OrganKey[]).filter((k) =>
@@ -83,7 +83,7 @@ const accentOf = (p: (typeof projects)[number]) =>
                 {p.signals.map((s) => (
                   <span class="tag">{s}</span>
                 ))}
-                <span class={`status ${p.status}`}>{p.status === "live" ? "ready" : "in progress"}</span>
+                <span class={`status ${p.status}`}>{statusLabel[p.status]}</span>
               </span>
               <span class="card-arrow" aria-hidden="true">→</span>
             </a>
@@ -483,7 +483,8 @@ const accentOf = (p: (typeof projects)[number]) =>
     color: var(--muted);
   }
   :global(.status.live)::before,
-  :global(.status.wip)::before {
+  :global(.status.wip)::before,
+  :global(.status.idea)::before {
     content: "";
     display: inline-block;
     width: 6px;
@@ -497,6 +498,9 @@ const accentOf = (p: (typeof projects)[number]) =>
   }
   :global(.status.wip)::before {
     border: 1px solid var(--muted);
+  }
+  :global(.status.idea)::before {
+    border: 1px dashed #f5c518;
   }
 
   .organ-buttons {

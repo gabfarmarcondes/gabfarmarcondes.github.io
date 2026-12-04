@@ -8,7 +8,7 @@
 import * as THREE from "three";
 import gsap from "gsap";
 import body from "../data/body.json";
-import { projects, organInfo, type OrganKey } from "../data/projects";
+import { projects, organInfo, statusLabel, type OrganKey } from "../data/projects";
 import { signalFor, HEART_PERIOD } from "./signals";
 
 const ORGAN_KEYS: (OrganKey | null)[] = [null, "brain", "eyes", "muscles", "heart", "lungs"];
@@ -295,7 +295,7 @@ export function initHero(root: HTMLElement) {
           <li style="--i:${i}">
             <a href="/projects/${p.slug}/" data-slug="${p.slug}">
               <span class="panel-title">${p.title}</span>
-              <span class="status ${p.status}">${p.status === "live" ? "ready" : "in progress"}</span>
+              <span class="status ${p.status}">${statusLabel[p.status]}</span>
             </a>
             <p class="panel-short">${p.short}</p>
           </li>`,
