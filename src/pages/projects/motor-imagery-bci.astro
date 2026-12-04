@@ -1,0 +1,493 @@
+---
+// Motor Imagery BCI page: signals and imagined movements on the dotted body,
+// with the project's grid game turned into a background snake.
+import Base from "../../layouts/Base.astro";
+import "../../styles/project.css";
+import { projects } from "../../data/projects";
+import { perSubject, means, SNAKE_ACCURACY } from "../../data/bci";
+
+const p = projects.find((x) => x.slug === "motor-imagery-bci")!;
+const fmt = (d: number) => (d > 0 ? "+" : d < 0 ? "−" : "") + Math.abs(d).toFixed(1);
+const bar = (d: number) => `--w:${Math.min(1, Math.abs(d) / 22) * 100}%`;
+---
+
+<Base title={`${p.title} — Gabriel Farias`} description={p.short}>
+  <canvas class="dots" aria-hidden="true"></canvas>
+  <div class="label-layer"></div>
+
+  <main class="pp bci" style="--accent:#f5c76b">
+    <section class="hero">
+      <canvas class="snake" aria-hidden="true"></canvas>
+      <nav class="topbar mono">
+        <a class="glow" href="/#projects">← All projects</a>
+        <a class="glow" href={p.repo} target="_blank" rel="noopener">Code on GitHub ↗</a>
+      </nav>
+
+      <div class="hero-grid">
+        <div class="hero-text">
+          <p class="kicker mono">EEG · Brain–computer interface <span class="status live">ready</span></p>
+          <h1 style={`view-transition-name: title-${p.slug}`}>{p.title}</h1>
+          <div class="swap">
+            <p class="lead">
+              Decoding which movement a person is imagining (left hand, right hand, feet or tongue) from 22 EEG channels,
+              and using that guess to move a player on a grid. Hover the body to see where each signal comes from and how
+              each movement is mapped.
+            </p>
+            <div class="details" role="status"></div>
+          </div>
+        </div>
+        <div class="stage" aria-hidden="true"></div>
+      </div>
+
+      <div class="hud-wrap mono">
+        <p class="hud" aria-hidden="true"></p>
+        <p class="hud-note">
+          Background: the grid game as a snake. Its moves are decoded with {Math.round(SNAKE_ACCURACY * 100)}% accuracy,
+          the held-out result of subject 8, so it sometimes goes the wrong way, as the real game does.
+        </p>
+      </div>
+    </section>
+
+    <section class="block">
+      <p class="callout warn">
+        <b>A demo on recorded data, not a live BCI.</b> There is no EEG headset in the loop. Each turn of the game replays
+        one 4-second trial recorded in 2008, runs it through the trained model and moves the player in the predicted
+        direction, right or wrong. It shows what the classifier would decide, not someone controlling it by thinking.
+      </p>
+    </section>
+
+    <section class="block">
+      <p class="block-kicker mono">01 · Data</p>
+      <dl class="facts">
+        <div><dt class="mono">Dataset</dt><dd>BCI Competition IV, dataset 2a (Graz University of Technology)</dd></div>
+        <div><dt class="mono">Subjects</dt><dd>9, with 288 trials each (6 runs of 48) before artifact rejection</dd></div>
+        <div><dt class="mono">Signals</dt><dd>22 EEG channels on the 10-20 system and 3 EOG channels, 250 Hz; only EEG is used</dd></div>
+        <div><dt class="mono">Classes</dt><dd>Left hand, right hand, both feet, tongue. Chance level: 25%</dd></div>
+      </dl>
+    </section>
+
+    <section class="block two-col">
+      <p class="block-kicker mono">02 · Pipeline</p>
+      <div>
+        <p class="big">Two models, each with the input it needs.</p>
+        <p class="body">
+          The classical baseline gets 8–30 Hz, the mu and beta band that Common Spatial Patterns relies on, followed by
+          4 CSP components and linear discriminant analysis. EEGNet gets a wider 4–40 Hz and a per-trial z-score, so the
+          network learns its own temporal filters. The two preprocessed versions are cached separately and never mixed.
+        </p>
+        <p class="body">
+          Trials that the dataset marks as artifacts (code 1023) are removed before epoching, found by scanning the
+          annotation stream in order. An earlier time-window rule matched zero trials and was replaced.
+        </p>
+      </div>
+    </section>
+
+    <section class="block">
+      <p class="block-kicker mono">03 · Results</p>
+      <h2 style="margin-top:0">Per subject <span class="mono">accuracy · chance 25%</span></h2>
+      <div class="table-wrap">
+        <table class="subjects">
+          <thead>
+            <tr>
+              <th>Subject</th>
+              <th class="num">CSP+LDA<br /><span>random split</span></th>
+              <th class="num">EEGNet<br /><span>leave one run out</span></th>
+              <th class="diff-h">EEGNet − CSP</th>
+              <th class="num">Final model<br /><span>held-out run</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            {
+              perSubject.map((r) => (
+                <tr>
+                  <td class="mono">S{r.s}{r.win && <span class:list={["win", r.win === "EEGNet" ? "w-eeg" : "w-csp"]}>{r.win} wins</span>}</td>
+                  <td class="num mono">{r.csp.toFixed(1)}%<span class="sd"> ± {r.cspSd}</span></td>
+                  <td class="num mono">{r.eeg.toFixed(1)}%<span class="sd"> ± {r.eegSd}</span></td>
+                  <td class="diff"><span class={`bar ${r.diff < 0 ? "neg" : "pos"}`} style={bar(r.diff)} /><span class="mono">{fmt(r.diff)}</span></td>
+                  <td class="num mono">{r.final.toFixed(1)}%</td>
+                </tr>
+              ))
+            }
+            <tr class="total">
+              <td>Mean</td>
+              <td class="num mono">{means.csp}%</td>
+              <td class="num mono">{means.eeg}%</td>
+              <td class="diff"><span class="mono">2 / 1 / 6 ties</span></td>
+              <td class="num mono">{means.final}%</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="note">
+        A win only counts when the difference is larger than EEGNet's own fold-to-fold standard deviation. The two columns
+        are not scored the same way: CSP+LDA under a random trial split, EEGNet under the stricter leave-one-run-out, where
+        no trial from the validation run is seen in training.
+      </p>
+      <p class="callout">
+        A draw. EEGNet wins clearly on 2 subjects, CSP+LDA on 1, and 6 are ties, with EEGNet held to the stricter protocol.
+        The bigger effect is the person: accuracy goes from 34% to 74% across subjects, far more than between methods, and
+        subjects 4, 5 and 6 stay near chance with both.
+      </p>
+    </section>
+
+    <section class="block two-col">
+      <p class="block-kicker mono">04 · The game</p>
+      <div>
+        <p class="body" style="margin-top:0">
+          An 8×8 grid in PyGame. Each press of space replays one trial through the subject's model and moves the player in
+          the predicted direction. The side panel shows the imagined class next to the decoded one, so mistakes stay
+          visible.
+        </p>
+        <p class="body">
+          The game only replays the run each final model never saw. Replaying everything would mostly serve trials the
+          model was trained on and push the displayed accuracy to about 92% for subject 8, against the 69% it really
+          gets on unseen data.
+        </p>
+        <ul class="keys mono">
+          <li><span>←</span> Left hand</li>
+          <li><span>→</span> Right hand</li>
+          <li><span>↓</span> Both feet</li>
+          <li><span>↑</span> Tongue</li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="block two-col">
+      <p class="block-kicker mono">05 · Limits</p>
+      <div>
+        <p class="body" style="margin-top:0">
+          All numbers come from the training session; the evaluation session's labels were released separately and are
+          not used, so there is no fully independent test set and the results are not comparable with published
+          competition scores. Models are per subject and hyperparameters are EEGNet's defaults, which fail on subject 7.
+        </p>
+        <p class="body">
+          Next steps would be live acquisition with a sliding window, binary left-versus-right control, and pooling or
+          adapting across subjects to help the ones near chance.
+        </p>
+      </div>
+    </section>
+
+    <footer class="end mono">
+      <a class="glow" href={p.repo} target="_blank" rel="noopener">Code, results and how to run on GitHub ↗</a>
+      <a class="glow" href="/#projects">← All projects</a>
+    </footer>
+  </main>
+</Base>
+
+<script>
+  import { initMiBody } from "../../scripts/mibody";
+  import { initSnake } from "../../scripts/snake";
+  import { SNAKE_ACCURACY } from "../../data/bci";
+
+  initSnake(document.querySelector<HTMLCanvasElement>(".snake")!, document.querySelector<HTMLElement>(".hud")!, SNAKE_ACCURACY);
+  try {
+    initMiBody({
+      canvas: document.querySelector<HTMLCanvasElement>("canvas.dots")!,
+      stage: document.querySelector<HTMLElement>(".stage")!,
+      labels: document.querySelector<HTMLElement>(".label-layer")!,
+      swap: document.querySelector<HTMLElement>(".swap")!,
+      details: document.querySelector<HTMLElement>(".details")!,
+    });
+  } catch (err) {
+    console.warn("WebGL unavailable", err);
+    document.documentElement.classList.add("no-webgl");
+  }
+</script>
+
+<style>
+  .dots {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100vh;
+    z-index: 1;
+    pointer-events: none;
+  }
+  .label-layer {
+    position: fixed;
+    inset: 0;
+    z-index: 4;
+    pointer-events: none;
+  }
+  .label-layer :global(.rlabel) {
+    position: absolute;
+    left: 0;
+    top: 0;
+    display: flex;
+    flex-direction: column;
+    padding: 4px 8px;
+    background: none;
+    border: 0;
+    color: var(--fg);
+    font-size: 12px;
+    letter-spacing: 0.04em;
+    line-height: 1.35;
+    pointer-events: auto;
+    white-space: nowrap;
+    transition: opacity 0.25s;
+  }
+  .label-layer :global(.rlabel.side-left) {
+    align-items: flex-end;
+    text-align: right;
+  }
+  .label-layer :global(.rlabel b) {
+    font-weight: 500;
+    color: var(--c);
+  }
+  .label-layer :global(.rlabel i) {
+    font-style: normal;
+    font-size: 16px;
+    color: var(--c);
+    line-height: 1;
+  }
+  .label-layer :global(.rlabel small) {
+    font-size: 10px;
+    color: #8a8a86;
+  }
+  .label-layer :global(.rlabel.is-on b),
+  .label-layer :global(.rlabel.is-on small) {
+    color: #fff;
+  }
+  .label-layer :global(.rlabel.is-on) {
+    filter: drop-shadow(0 0 6px var(--c));
+  }
+  :global(.no-webgl) .label-layer {
+    display: none;
+  }
+
+  .bci {
+    position: relative;
+    z-index: 3;
+  }
+  .hero {
+    position: relative;
+    min-height: 92vh;
+    padding: 0 clamp(20px, 5vw, 72px) 18px;
+    display: flex;
+    flex-direction: column;
+  }
+  .snake {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: -1;
+    opacity: 0.55;
+    filter: blur(0.9px);
+    mask-image: radial-gradient(ellipse at 50% 50%, #000 55%, transparent 100%);
+    pointer-events: none;
+  }
+  .topbar {
+    display: flex;
+    justify-content: space-between;
+    padding: 20px 0;
+    font-size: 13px;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+  }
+  .hero-grid {
+    flex: 1;
+    display: grid;
+    grid-template-columns: minmax(300px, 0.9fr) 1.1fr;
+    gap: 24px;
+    align-items: center;
+  }
+  .stage {
+    height: min(72vh, 680px);
+    min-height: 420px;
+  }
+  .kicker {
+    display: flex;
+    gap: 16px;
+    align-items: center;
+    margin: 0 0 16px;
+    font-size: 12px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--accent);
+  }
+  h1 {
+    margin: 0;
+    font-size: clamp(40px, 5vw, 76px);
+    font-weight: 500;
+    letter-spacing: -0.045em;
+    line-height: 0.97;
+  }
+  .swap {
+    display: grid;
+    margin-top: 24px;
+    max-width: 470px;
+  }
+  @media (min-width: 901px) {
+    .swap {
+      min-height: 190px;
+    }
+  }
+  .swap > * {
+    grid-area: 1 / 1;
+  }
+  .lead {
+    margin: 0;
+    font-size: 17px;
+    line-height: 1.55;
+    color: #bdbdb8;
+    transition: opacity 0.3s, transform 0.4s;
+  }
+  .swap:global(.is-detail) .lead {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  .details {
+    align-self: start;
+    padding: 16px 18px;
+    background: rgba(6, 6, 6, 0.92);
+    border: 1px solid var(--line);
+    border-top: 1px solid var(--c, #fff);
+    opacity: 0;
+    transition: opacity 0.2s;
+    pointer-events: none;
+  }
+  .swap:global(.is-detail) .details {
+    opacity: 1;
+  }
+  .details :global(.d-kicker) {
+    margin: 0;
+    font-size: 11px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--c);
+  }
+  .details :global(.d-title) {
+    margin: 4px 0 8px;
+    font-size: 24px;
+    letter-spacing: -0.02em;
+  }
+  .details :global(.d-text) {
+    margin: 0;
+    font-size: 14px;
+    line-height: 1.55;
+    color: #cfcfca;
+  }
+
+  .hud-wrap {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 8px 24px;
+    padding-top: 14px;
+    border-top: 1px solid var(--line);
+    font-size: 11.5px;
+    letter-spacing: 0.04em;
+  }
+  .hud {
+    display: flex;
+    gap: 22px;
+    margin: 0;
+    color: #8a8a86;
+  }
+  .hud :global(b) {
+    font-weight: 500;
+    color: var(--fg);
+  }
+  .hud :global(b.ok) {
+    color: #5be38a;
+  }
+  .hud :global(b.bad) {
+    color: #ff6370;
+  }
+  .hud-note {
+    margin: 0;
+    max-width: 62ch;
+    color: #6a6a65;
+  }
+
+  .callout.warn {
+    margin-top: 0;
+    border-left-color: #f5c76b;
+    background: rgba(245, 199, 107, 0.06);
+  }
+  .callout b {
+    font-weight: 500;
+  }
+  .subjects th span {
+    font-size: 9.5px;
+    color: #6a6a65;
+    text-transform: none;
+    letter-spacing: 0.04em;
+  }
+  .sd {
+    color: #6a6a65;
+    font-size: 12px;
+  }
+  .win {
+    margin-left: 10px;
+    padding: 2px 7px;
+    border: 1px solid currentColor;
+    border-radius: 999px;
+    font-size: 10px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  .w-eeg {
+    color: #5be38a;
+  }
+  .w-csp {
+    color: #ff6370;
+  }
+  tr.total td {
+    border-top: 1px solid rgba(255, 255, 255, 0.3);
+    font-weight: 500;
+  }
+  tr.total .diff::before {
+    display: none;
+  }
+  .keys {
+    list-style: none;
+    margin: 26px 0 0;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    font-size: 12.5px;
+    color: #cfcfca;
+  }
+  .keys li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 14px 8px 8px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+  }
+  .keys span {
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: rgba(245, 199, 107, 0.12);
+    color: #f5c76b;
+    font-size: 14px;
+  }
+
+  @media (max-width: 900px) {
+    .hero-grid {
+      grid-template-columns: 1fr;
+    }
+    .stage {
+      order: -1;
+      height: 64vh;
+      min-height: 380px;
+    }
+    .swap {
+      margin-bottom: 24px;
+    }
+    .details {
+      position: fixed;
+      left: 12px;
+      right: 12px;
+      bottom: 12px;
+      z-index: 6;
+    }
+  }
+</style>
