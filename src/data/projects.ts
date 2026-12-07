@@ -110,7 +110,7 @@ export const projects: Project[] = [
     signals: [],
     stack: ["PyTorch", "scikit-learn"],
     repo: "https://github.com/gabfarmarcondes/Classificacao-Torra-Cafe",
-    status: "wip",
+    status: "live",
     category: "other",
   },
   {
@@ -120,9 +120,9 @@ export const projects: Project[] = [
       "Explaining and forecasting next-day wind capacity factor in Northeast Brazil with ONS data, against a persistence baseline.",
     organs: [],
     signals: [],
-    stack: ["pandas", "statsmodels"],
+    stack: ["pandas", "DuckDB SQL", "scikit-learn", "LightGBM"],
     repo: "https://github.com/gabfarmarcondes/Fator-de-Capacidade-Eolico-ONS",
-    status: "wip",
+    status: "live",
     category: "other",
   },
 ];

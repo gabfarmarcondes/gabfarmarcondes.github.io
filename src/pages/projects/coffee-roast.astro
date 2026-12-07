@@ -26,10 +26,10 @@ const steps = [
   { s: "Frozen backbones on 4 versions of each image", done: true },
   { s: "Same bean photographed twice (DINOv2 + SIFT/RANSAC)", done: true },
   { s: "Classification under 3 protocols", done: true },
-  { s: "Early and late fusion, Wilcoxon tests", done: true },
-  { s: "Augmentation and robustness", done: false },
-  { s: "Metrics and statistics", done: false },
-  { s: "t-SNE and Grad-CAM", done: false },
+  { s: "Early and late fusion", done: true },
+  { s: "Robustness to lighting, normalisation and augmentation", done: true },
+  { s: "Article tables and corrected statistical tests", done: true },
+  { s: "t-SNE, Grad-CAM and colour importance", done: true },
 ];
 ---
 
@@ -46,7 +46,7 @@ const steps = [
 
       <div class="hero-grid">
         <div class="hero-text">
-          <p class="kicker mono">Computer vision · Article <span class="status wip">in progress</span></p>
+          <p class="kicker mono">Computer vision · Article <span class="status live">ready</span></p>
           <h1 style={`view-transition-name: title-${p.slug}`}>{p.title}</h1>
           <p class="lead">
             What does a roast classifier actually learn from a photo of a coffee bean: the bean, or shortcuts like the
@@ -127,19 +127,40 @@ const steps = [
           Frozen ResNet50, ConvNeXt-T and DINOv2-S extract features from every version, classified by logistic regression,
           k-NN, random forest and an ordinal model. Three protocols are compared: the grouped splits, the same splits
           without grouping repeated beans (to measure that leak), and the official split (to show the inflated number).
-          Colour and deep features are then fused early and late, with Wilcoxon tests over the 15 splits.
+          Colour and deep features of the bean on white are then fused early (joining the numbers) and late (voting and
+          stacking the answers).
         </p>
       </div>
     </section>
 
     <section class="block two-col">
-      <p class="block-kicker mono">04 · Status</p>
+      <p class="block-kicker mono">04 · Robustness and interpretation</p>
+      <div>
+        <p class="body" style="margin-top:0">
+          Models trained on clean photos are tested on photos with other exposure, colour temperature and contrast, as if
+          taken by another camera under other light. Two fixes are compared: normalising the lighting by the paper, and
+          training with photometric augmentation.
+        </p>
+        <p class="body">
+          To see what the models use, t-SNE maps show how the images group in each feature space, with 10-nearest-neighbour
+          purity measured in the original space. Grad-CAM measures how much of each map falls outside the bean, and
+          shuffling groups of colour features (lightness, the two colour axes, chroma) shows which carry the decision.
+        </p>
+        <p class="body">
+          The 15 splits share training images, so they are not independent experiments. Comparisons use a paired t-test
+          with the variance corrected for repeated cross-validation (Nadeau and Bengio), adjusted by Holm.
+        </p>
+      </div>
+    </section>
+
+    <section class="block two-col">
+      <p class="block-kicker mono">05 · Stages</p>
       <ul class="checklist mono">
         {steps.map((s) => <li class:list={[{ done: s.done }]}>{s.s}</li>)}
       </ul>
     </section>
 
-    <p class="credits mono">Written as an article for the Computer on the Beach conference. Results of the classification and fusion stages will be added when the article is closed.</p>
+    <p class="credits mono">Written as an article for the Computer on the Beach conference. The final numbers of the classification, fusion, robustness and interpretation stages are in the article and will be added here once it is published.</p>
     <footer class="end mono">
       <a class="glow" href={p.repo} target="_blank" rel="noopener">Code and method on GitHub ↗</a>
       <a class="glow" href="/#projects">← All projects</a>
