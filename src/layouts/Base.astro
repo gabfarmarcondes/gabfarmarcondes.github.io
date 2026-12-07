@@ -2,6 +2,7 @@
 import "@fontsource-variable/geist";
 import "@fontsource-variable/geist-mono";
 import "../styles/global.css";
+import BackToTop from "../components/BackToTop.astro";
 
 interface Props {
   title?: string;
@@ -42,6 +43,7 @@ const pageUrl = new URL(Astro.url.pathname, Astro.site).href;
   </head>
   <body>
     <slot />
+    <BackToTop />
     <script>
       import { initCursor } from "../scripts/cursor";
       initCursor();

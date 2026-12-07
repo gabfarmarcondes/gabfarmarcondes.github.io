@@ -296,6 +296,8 @@
   max-width: 1200px;
   margin: 28px auto 0;
   padding: 30px clamp(20px, 5vw, 72px) 40px;
+  /* leave room for the back-to-top button in the corner */
+  padding-right: max(clamp(20px, 5vw, 72px), calc(clamp(16px, 3vw, 32px) + 76px));
   border-top: 1px solid var(--line);
   font-size: 13px;
   letter-spacing: 0.05em;

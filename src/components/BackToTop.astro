@@ -1,0 +1,113 @@
+---
+// Back-to-top button for every page: appears once the first screen is behind,
+// its ring fills with the scroll progress, and a click scrolls up slowly so the
+// dotted figure of the page regroups on the way.
+---
+
+<button class="to-top" aria-label="Back to top" hidden>
+  <svg viewBox="0 0 56 56" aria-hidden="true">
+    <circle class="track" cx="28" cy="28" r="26"></circle>
+    <circle class="progress" cx="28" cy="28" r="26" pathLength="100"></circle>
+    <path class="arrow" d="M28 36V20M21 27l7-7 7 7"></path>
+  </svg>
+</button>
+
+<script>
+  import gsap from "gsap";
+  import { ScrollToPlugin } from "gsap/ScrollToPlugin";
+  gsap.registerPlugin(ScrollToPlugin);
+
+  const toTop = document.querySelector<HTMLButtonElement>(".to-top");
+  if (toTop) {
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const ring = toTop.querySelector<SVGCircleElement>(".progress")!;
+    toTop.hidden = false;
+    const update = () => {
+      const max = document.documentElement.scrollHeight - innerHeight;
+      const p = max > 0 ? scrollY / max : 0;
+      ring.style.strokeDashoffset = String(100 - p * 100);
+      toTop.classList.toggle("is-on", scrollY > innerHeight * 0.9);
+    };
+    addEventListener("scroll", update, { passive: true });
+    addEventListener("resize", update);
+    update();
+    toTop.addEventListener("click", () => {
+      if (reduced) return scrollTo(0, 0);
+      gsap.to(window, { duration: 2.4, ease: "power2.inOut", scrollTo: { y: 0, autoKill: true } });
+    });
+  }
+</script>
+
+<style>
+/* ---------- back to top ---------- */
+.to-top {
+  position: fixed;
+  right: clamp(16px, 3vw, 32px);
+  bottom: clamp(16px, 3vw, 32px);
+  z-index: 7;
+  width: 56px;
+  height: 56px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(8px);
+  color: #fff;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(12px) scale(0.9);
+  transition:
+    opacity 0.35s,
+    transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1),
+    visibility 0s 0.35s;
+}
+.to-top.is-on {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  transition:
+    opacity 0.35s,
+    transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.to-top svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.to-top .track {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.16);
+  stroke-width: 1;
+}
+.to-top .progress {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  transform: rotate(-90deg);
+  transform-origin: center;
+  filter: drop-shadow(0 0 3px rgba(255, 255, 255, 0.8));
+}
+.to-top .arrow {
+  fill: none;
+  stroke: var(--text-soft);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition:
+    transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1),
+    stroke 0.25s;
+}
+.to-top:hover .arrow,
+.to-top:focus-visible .arrow {
+  stroke: #fff;
+  transform: translateY(-3px);
+}
+.to-top:hover .track {
+  stroke: rgba(255, 255, 255, 0.35);
+}
+
+</style>
