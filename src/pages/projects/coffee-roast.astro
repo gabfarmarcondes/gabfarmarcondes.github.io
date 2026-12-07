@@ -19,6 +19,18 @@ const shortcuts = [
   { test: "Shape: Light × Medium", what: "different origins", acc: 69.6, sd: 4.0, chance: 50, kind: "pair" },
   { test: "Shape: Medium × Dark", what: "different origins", acc: 63.6, sd: 3.0, chance: 50, kind: "pair" },
 ];
+// t-SNE 10-NN purity (%) per feature space; chance ~25%
+const purity = [
+  { name: "ResNet50", v: [81.8, 76.8, 45.4] },
+  { name: "ConvNeXt-T", v: [91.2, 87.9, 54.0] },
+  { name: "DINOv2-S", v: [95.1, 91.8, 52.7] },
+];
+const views = [
+  { key: "original", label: "Original photo", text: "The photo as it is in the dataset." },
+  { key: "no-background", label: "Bean on white", text: "The bean cut out and placed on pure white: the background cue is gone." },
+  { key: "background-only", label: "Background only", text: "The bean erased by a fixed-size disc filled with the paper: only the background is left." },
+];
+
 const steps = [
   { s: "Duplicate audit and grouped folds", done: true },
   { s: "Bean mask (U²-Net) and lighting normalisation", done: true },
@@ -133,8 +145,81 @@ const steps = [
       </div>
     </section>
 
+    <section class="block">
+      <p class="block-kicker mono">04 · What the models look at</p>
+      <p class="big" style="margin-bottom:28px">Without the bean, the backbones still group the photos well above chance.</p>
+      <div class="table-wrap">
+        <table class="purity">
+          <thead><tr><th>Feature space</th><th>Original</th><th>Bean on white</th><th>Background only</th></tr></thead>
+          <tbody>
+            <tr class="ref">
+              <td>Bean colour (16 numbers)</td>
+              <td colspan="3" class="barcell">
+                <span class="acc"><span class="track"><i style="--w:97.8" /><em style="--c:25" /></span><span class="mono">97.8%</span></span>
+              </td>
+            </tr>
+            {
+              purity.map((r) => (
+                <tr>
+                  <td>{r.name}</td>
+                  {r.v.map((v, k) => (
+                    <td class:list={["barcell", { bg: k === 2 }]}>
+                      <span class="acc"><span class="track"><i style={`--w:${v}`} /><em style="--c:25" /></span><span class="mono">{v.toFixed(1)}%</span></span>
+                    </td>
+                  ))}
+                </tr>
+              ))
+            }
+          </tbody>
+        </table>
+      </div>
+      <p class="note">
+        10-NN purity of the t-SNE spaces: the share of each image's 10 nearest neighbours that have the same roast, measured
+        in the original feature space (copies and the same bean are not counted as neighbours). t-SNE never sees the labels.
+        The white tick is chance, about 25%.
+      </p>
+      <p class="callout">
+        Removing the background costs every backbone 3 to 5 points, so part of what groups the original photos is the
+        paper. With the bean erased, ConvNeXt-T and DINOv2-S still put the same roast together about twice as often as
+        chance. The 16 colour numbers of the bean separate the roasts better than any backbone.
+      </p>
+
+      <div class="cam">
+        <div class="cam-head">
+          <p class="mono cam-title">Grad-CAM · where each backbone looked</p>
+          <div class="views" role="tablist" aria-label="Image version">
+            {views.map((v, i) => <button class="mono" role="tab" data-view={v.key} aria-selected={i === 0 ? "true" : "false"}>{v.label}</button>)}
+          </div>
+        </div>
+        <p class="cam-text">{views[0].text}</p>
+        <div class="cam-grid">
+          <span />
+          {["Image", "ResNet50", "ConvNeXt-T", "DINOv2-S"].map((c) => <span class="mono col">{c}</span>)}
+          <div class="rows mono">{classes.map((c) => <span style={`--c:${chip[c]}`}><i />{c}</span>)}</div>
+          <figure>
+            {views.map((v, i) => (
+              <img
+                src={`/projects/coffee/gradcam-${v.key}.webp`}
+                alt={`Grad-CAM maps of the three backbones, ${v.label.toLowerCase()}, one image per roast`}
+                width="1000"
+                height="1000"
+                loading="lazy"
+                data-view={v.key}
+                class:list={{ on: i === 0 }}
+              />
+            ))}
+          </figure>
+        </div>
+        <p class="note">
+          One image per class, picked at random. Blue marks the regions that weighed most in the predicted class; the
+          orange line is the bean outline. A label on a panel marks a wrong prediction ("prevista" = predicted). With the
+          bean erased, 9 of these 12 panels still get the roast right from the paper alone.
+        </p>
+      </div>
+    </section>
+
     <section class="block two-col">
-      <p class="block-kicker mono">04 · Robustness and interpretation</p>
+      <p class="block-kicker mono">05 · Robustness and statistics</p>
       <div>
         <p class="body" style="margin-top:0">
           Models trained on clean photos are tested on photos with other exposure, colour temperature and contrast, as if
@@ -142,9 +227,8 @@ const steps = [
           training with photometric augmentation.
         </p>
         <p class="body">
-          To see what the models use, t-SNE maps show how the images group in each feature space, with 10-nearest-neighbour
-          purity measured in the original space. Grad-CAM measures how much of each map falls outside the bean, and
-          shuffling groups of colour features (lightness, the two colour axes, chroma) shows which carry the decision.
+          Shuffling groups of colour features (lightness, the two colour axes, chroma) between images shows which of them
+          carry the decision.
         </p>
         <p class="body">
           The 15 splits share training images, so they are not independent experiments. Comparisons use a paired t-test
@@ -154,7 +238,7 @@ const steps = [
     </section>
 
     <section class="block two-col">
-      <p class="block-kicker mono">05 · Stages</p>
+      <p class="block-kicker mono">06 · Stages</p>
       <ul class="checklist mono">
         {steps.map((s) => <li class:list={[{ done: s.done }]}>{s.s}</li>)}
       </ul>
@@ -177,6 +261,22 @@ const steps = [
     Dark: "Dark: the longest roast, from yet another coffee than Medium.",
   };
   initBeanField(document.querySelector<HTMLCanvasElement>(".field")!);
+
+  // Grad-CAM tabs: original photo, bean on white, background only
+  const viewText: Record<string, string> = {
+    original: "The photo as it is in the dataset.",
+    "no-background": "The bean cut out and placed on pure white: the background cue is gone.",
+    "background-only": "The bean erased by a fixed-size disc filled with the paper: only the background is left.",
+  };
+  const camText = document.querySelector<HTMLElement>(".cam-text")!;
+  document.querySelectorAll<HTMLButtonElement>(".views button").forEach((b) =>
+    b.addEventListener("click", () => {
+      const v = b.dataset.view!;
+      document.querySelectorAll(".views button").forEach((x) => x.setAttribute("aria-selected", String(x === b)));
+      document.querySelectorAll<HTMLImageElement>(".cam img").forEach((img) => img.classList.toggle("on", img.dataset.view === v));
+      camText.textContent = viewText[v];
+    }),
+  );
   try {
     initCoffee({
       canvas: document.querySelector<HTMLCanvasElement>("canvas.dots")!,
@@ -395,6 +495,110 @@ const steps = [
     margin-top: 22px;
   }
 
+  table.purity td.barcell {
+    width: 22%;
+  }
+  table.purity td.bg .track i {
+    background: linear-gradient(90deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.55));
+    box-shadow: none;
+  }
+  .cam {
+    margin-top: 64px;
+  }
+  .cam-head {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px 24px;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .cam-title {
+    margin: 0;
+    font-size: 12px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--accent);
+  }
+  .views {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .views button {
+    padding: 8px 13px;
+    background: rgba(0, 0, 0, 0.5);
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    color: var(--muted);
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    transition: color 0.2s, border-color 0.2s;
+  }
+  .views button:hover,
+  .views button[aria-selected="true"] {
+    color: var(--fg);
+  }
+  .views button[aria-selected="true"] {
+    border-color: var(--accent);
+  }
+  .cam-text {
+    min-height: 1.5em;
+    margin: 14px 0 18px;
+    font-size: 14px;
+    color: var(--text-soft);
+  }
+  .cam-grid {
+    display: grid;
+    grid-template-columns: 76px repeat(4, 1fr);
+    grid-template-rows: auto 1fr;
+    column-gap: 0;
+    row-gap: 10px;
+    max-width: 760px;
+  }
+  .cam-grid .col {
+    font-size: 11px;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+    text-align: center;
+  }
+  .rows {
+    display: grid;
+    grid-template-rows: repeat(4, 1fr);
+    align-items: center;
+    font-size: 11px;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+  }
+  .rows i {
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    margin-right: 7px;
+    border-radius: 50%;
+    background: var(--c);
+  }
+  .cam-grid figure {
+    grid-column: 2 / 6;
+    position: relative;
+    margin: 0;
+    aspect-ratio: 1;
+    border-radius: 4px;
+    overflow: hidden;
+    background: #111;
+  }
+  .cam-grid img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    transition: opacity 0.35s ease;
+  }
+  .cam-grid img.on {
+    opacity: 1;
+  }
+
   .checklist {
     list-style: none;
     margin: 0;
@@ -434,6 +638,18 @@ const steps = [
     }
     .audit {
       grid-template-columns: 1fr;
+    }
+    .cam-grid {
+      grid-template-columns: 54px repeat(4, 1fr);
+    }
+    .rows {
+      font-size: 9px;
+    }
+    .rows i {
+      display: none;
+    }
+    .cam-grid .col {
+      font-size: 9px;
     }
   }
 </style>
