@@ -9,15 +9,25 @@ const p = projects.find((x) => x.slug === "coffee-roast")!;
 const classes = (beans.classes as { name: string; color: string }[]).map((c) => c.name);
 const chip: Record<string, string> = { Green: "#a6a46a", Light: "#d2aa5a", Medium: "#9a6c3c", Dark: "#5c4636" };
 
-const shortcuts = [
-  { test: "Background only (original photo)", what: "6 numbers from the paper around the bean", acc: 60.4, sd: 3.1, chance: 25, kind: "shortcut" },
-  { test: "Background only (light-normalised)", what: "the same, after correcting the lighting", acc: 53.9, sd: 2.6, chance: 25, kind: "shortcut" },
-  { test: "Shape only", what: "11 numbers from the silhouette, no colour", acc: 49.0, sd: 2.7, chance: 25, kind: "shortcut" },
-  { test: "Bean colour (original)", what: "16 numbers from the bean's colour: the legitimate cue", acc: 98.9, sd: 0.7, chance: 25, kind: "ref" },
-  { test: "Bean colour (normalised)", what: "the same, after correcting the lighting", acc: 99.0, sd: 0.5, chance: 25, kind: "ref" },
-  { test: "Shape: Green × Light", what: "same origin", acc: 70.9, sd: 4.7, chance: 50, kind: "pair" },
-  { test: "Shape: Light × Medium", what: "different origins", acc: 69.6, sd: 4.0, chance: 50, kind: "pair" },
-  { test: "Shape: Medium × Dark", what: "different origins", acc: 63.6, sd: 3.0, chance: 50, kind: "pair" },
+// F1-macro (%), mean of the 15 grouped splits, logistic regression (README "Resultados")
+const background = [
+  { name: "Hand-made features", note: "16 colour / 6 background numbers", v: [null, 99.1, 59.9, null] },
+  { name: "ResNet50", v: [97.2, 96.1, 66.0, 99.7] },
+  { name: "ConvNeXt-T", v: [99.3, 99.1, 72.2, 87.2] },
+  { name: "DINOv2-S", v: [99.5, 99.3, 71.8, 91.7] },
+];
+const lighting = [
+  { name: "Bean colour", note: "16 Lab numbers", v: [99.1, 37.4, 95.8] },
+  { name: "ResNet50", v: [96.1, 85.5, 93.3] },
+  { name: "ConvNeXt-T", v: [99.1, 92.6, 97.8] },
+  { name: "DINOv2-S", v: [99.3, 89.9, 98.2] },
+  { name: "Vote of the 4", v: [99.8, 92.4, 99.5], vote: true },
+];
+const importance = [
+  { name: "b*", what: "blue – yellow", v: 46.4 },
+  { name: "a*", what: "green – red", v: 19.3 },
+  { name: "L*", what: "lightness", v: 9.4 },
+  { name: "Chroma", what: "colour strength", v: 3.6 },
 ];
 // t-SNE 10-NN purity (%) per feature space; chance ~25%
 const purity = [
@@ -31,18 +41,6 @@ const views = [
   { key: "background-only", label: "Background only", text: "The bean erased by a fixed-size disc filled with the paper: only the background is left." },
 ];
 
-const steps = [
-  { s: "Duplicate audit and grouped folds", done: true },
-  { s: "Bean mask (U²-Net) and lighting normalisation", done: true },
-  { s: "Shortcut tests: background, shape, pairs", done: true },
-  { s: "Frozen backbones on 4 versions of each image", done: true },
-  { s: "Same bean photographed twice (DINOv2 + SIFT/RANSAC)", done: true },
-  { s: "Classification under 3 protocols", done: true },
-  { s: "Early and late fusion", done: true },
-  { s: "Robustness to lighting, normalisation and augmentation", done: true },
-  { s: "Article tables and corrected statistical tests", done: true },
-  { s: "t-SNE, Grad-CAM and colour importance", done: true },
-];
 ---
 
 <Base title={`${p.title} — Gabriel Farias`} description={p.short}>
@@ -88,46 +86,19 @@ const steps = [
             Copies can also hide as the same bean photographed again, rotated or under other light. Candidate pairs come
             from DINOv2 similarity and are confirmed when SIFT keypoints on the bean agree on one rotation, shift and zoom
             (RANSAC). The threshold is set from pairs of different classes, which are certainly different beans. Every
-            copy and every repeated bean stays on the same side of 15 grouped splits (3 × 5 folds).
+            copy and every repeated bean stays on the same side of 15 grouped splits (3 × 5 folds). It found 105 pairs
+            of the same bean (195 images); left ungrouped, they would change F1 by only −0.60 to +0.50 points.
+          </p>
+          <p class="body">
+            On the official split, a random forest reaches 100% with every one of the 14 feature sets, even with the
+            background alone. Every number below comes from the grouped splits.
           </p>
         </div>
       </div>
     </section>
 
-    <section class="block">
-      <p class="block-kicker mono">02 · Shortcut tests</p>
-      <p class="big" style="margin-bottom:28px">With the bean hidden, the paper behind it still predicts the roast.</p>
-      <div class="table-wrap">
-        <table>
-          <thead><tr><th>Test (logistic regression)</th><th>Uses</th><th>Accuracy · 15 splits</th></tr></thead>
-          <tbody>
-            {
-              shortcuts.map((r) => (
-                <tr class:list={[r.kind]}>
-                  <td>{r.test}</td>
-                  <td class="what">{r.what}</td>
-                  <td class="barcell">
-                    <span class="acc">
-                      <span class="track"><i style={`--w:${r.acc}`} /><em style={`--c:${r.chance}`} title={`chance ${r.chance}%`} /></span>
-                      <span class="mono">{r.acc.toFixed(1)}%<span class="sd"> ± {r.sd}</span></span>
-                    </span>
-                  </td>
-                </tr>
-              ))
-            }
-          </tbody>
-        </table>
-      </div>
-      <p class="note">The white tick on each bar is chance: 25% for four classes, 50% for the two-class shape pairs.</p>
-      <p class="callout">
-        The paper alone gets 60%, more than twice chance, and the silhouette alone 49%, so both carry information a
-        model could lean on. The bean's own colour reaches 99%: the task is mostly colour, and the shortcuts are real. The
-        shape test between Green and Light, which share an origin, separates them as well as pairs from different origins.
-      </p>
-    </section>
-
     <section class="block two-col">
-      <p class="block-kicker mono">03 · Pipeline</p>
+      <p class="block-kicker mono">02 · Method</p>
       <div>
         <p class="body" style="margin-top:0">
           The bean is cut out with U²-Net. A colour threshold worked for Green and Light but failed for Medium and Dark,
@@ -140,14 +111,106 @@ const steps = [
           k-NN, random forest and an ordinal model. Three protocols are compared: the grouped splits, the same splits
           without grouping repeated beans (to measure that leak), and the official split (to show the inflated number).
           Colour and deep features of the bean on white are then fused early (joining the numbers) and late (voting and
-          stacking the answers).
+          stacking the answers). Results are F1-macro over 15 splits that share training images, so comparisons use a
+          paired t-test with the variance corrected for repeated cross-validation (Nadeau and Bengio), adjusted by Holm.
         </p>
       </div>
     </section>
 
+    <section class="block answer">
+      <p class="block-kicker mono">03 · Short answer</p>
+      <p class="big">
+        The classifier learns the bean's colour, mostly the blue–yellow axis, not the background. What misleads is the
+        evaluation: on the official split, the test set is a copy of training.
+      </p>
+    </section>
+
     <section class="block">
-      <p class="block-kicker mono">04 · What the models look at</p>
-      <p class="big" style="margin-bottom:28px">Without the bean, the backbones still group the photos well above chance.</p>
+      <p class="block-kicker mono">04 · The background</p>
+      <p class="big" style="margin-bottom:28px">The paper carries signal, but the models do not depend on it.</p>
+      <div class="table-wrap">
+        <table class="grid4">
+          <thead><tr><th>Features (LR)</th><th>Original</th><th>Bean on white</th><th>Background only</th><th>Background only · official split</th></tr></thead>
+          <tbody>
+            {
+              background.map((r) => (
+                <tr>
+                  <td>{r.name}{r.note && <span class="sub">{r.note}</span>}</td>
+                  {r.v.map((v, k) =>
+                    v === null ? (
+                      <td class="na mono">—</td>
+                    ) : (
+                      <td class:list={["barcell", { bg: k === 2, off: k === 3 }]}>
+                        <span class="acc"><span class="track"><i style={`--w:${v}`} /><em style="--c:25" /></span><span class="mono">{v.toFixed(1)}</span></span>
+                      </td>
+                    ),
+                  )}
+                </tr>
+              ))
+            }
+          </tbody>
+        </table>
+      </div>
+      <p class="note">F1-macro (%), mean of the 15 grouped splits. The white tick is chance (25%). The last column is the official split, where the test images are copies of training ones.</p>
+      <p class="callout">
+        Removing the background does not change the result significantly (Holm p ≥ 0.46). The background alone still gives
+        the backbones 66–72%, and up to 99.7% on the official split, where the same photos appear in both sets. Shape alone
+        also carries signal: 48.7% with four classes and 64.8–70.5% between pairs of roasts (chance 50%).
+      </p>
+    </section>
+
+    <section class="block">
+      <p class="block-kicker mono">05 · Another camera, another light</p>
+      <p class="big" style="margin-bottom:28px">Colour alone matches the backbones, but breaks under a change of light.</p>
+      <div class="table-wrap">
+        <table class="grid4 light">
+          <thead><tr><th>Model (LR, bean on white)</th><th>Clean image</th><th>Worst case</th><th>Worst case, trained with augmentation</th></tr></thead>
+          <tbody>
+            {
+              lighting.map((r) => (
+                <tr class:list={[{ vote: r.vote }]}>
+                  <td>{r.name}{r.note && <span class="sub">{r.note}</span>}</td>
+                  {r.v.map((v, k) => (
+                    <td class:list={["barcell", { worst: k === 1 }]}>
+                      <span class="acc"><span class="track"><i style={`--w:${v}`} /><em style="--c:25" /></span><span class="mono">{v.toFixed(1)}</span></span>
+                    </td>
+                  ))}
+                </tr>
+              ))
+            }
+          </tbody>
+        </table>
+      </div>
+      <p class="note">
+        Trained on clean images, tested at the strongest level of exposure (×0.6–1.4), colour temperature (±0.2) or gamma
+        (0.6–1.6). Augmentation adds 2 randomly perturbed copies of each training image.
+      </p>
+      <ul class="points">
+        <li>On clean images, colour ties with DINOv2-S (Holm p = 1.0). The vote adds +0.47 points, not significant (p = 0.675).</li>
+        <li>Colour falls to 37.4% in its worst case, and colour temperature is the change that hurts it most.</li>
+        <li>Augmentation and normalising the light by the paper improve every model significantly. With augmentation, the vote beats each single model under perturbation by +0.81 to +4.40 points (Holm p ≤ 0.031).</li>
+        <li>Logistic regression beats k-NN, random forest and the ordinal model on the backbones (Holm p ≤ 0.036).</li>
+      </ul>
+    </section>
+
+    <section class="block">
+      <p class="block-kicker mono">06 · What the models look at</p>
+      <p class="big" style="margin-bottom:28px">Most of the decision rests on one colour axis: blue to yellow.</p>
+      <div class="imp">
+        {
+          importance.map((r) => (
+            <div class="imp-row">
+              <span class="imp-name"><b class="mono">{r.name}</b><span>{r.what}</span></span>
+              <span class="hbar"><i style={`--w:${(r.v / 50) * 100}`} /><span class="mono">−{r.v.toFixed(1)}</span></span>
+            </div>
+          ))
+        }
+      </div>
+      <p class="note" style="margin-bottom:56px">
+        Drop in F1 (points) when one group of the bean's colour features is shuffled between images, over the 15 splits.
+        Correlated features share the importance.
+      </p>
+      <p class="mono sub-title">t-SNE · how the images group</p>
       <div class="table-wrap">
         <table class="purity">
           <thead><tr><th>Feature space</th><th>Original</th><th>Bean on white</th><th>Background only</th></tr></thead>
@@ -179,9 +242,9 @@ const steps = [
         The white tick is chance, about 25%.
       </p>
       <p class="callout">
-        Removing the background costs every backbone 3 to 5 points, so part of what groups the original photos is the
-        paper. With the bean erased, ConvNeXt-T and DINOv2-S still put the same roast together about twice as often as
-        chance. The 16 colour numbers of the bean separate the roasts better than any backbone.
+        Removing the background costs every backbone 3 to 5 points of purity, so part of what groups the original photos is
+        the paper. With the bean erased, ConvNeXt-T and DINOv2-S still put the same roast together about twice as often as
+        chance.
       </p>
 
       <div class="cam">
@@ -210,8 +273,13 @@ const steps = [
             ))}
           </figure>
         </div>
+        <p class="callout">
+          Over all test images of the original photo, the peak of the map falls on the bean in 89–97% of them, and 18–44%
+          of the map falls outside it, against 64% for a uniform map. The exception is ResNet50 on the bean on white: its
+          peak lands on the bean in only 47.6% of the images, drifting to the edge of the picture.
+        </p>
         <p class="note">
-          One image per class, picked at random. Blue marks the regions that weighed most in the predicted class; the
+          Grid: one image per class, picked at random. Blue marks the regions that weighed most in the predicted class; the
           orange line is the bean outline. A label on a panel marks a wrong prediction ("prevista" = predicted). With the
           bean erased, 9 of these 12 panels still get the roast right from the paper alone.
         </p>
@@ -219,32 +287,17 @@ const steps = [
     </section>
 
     <section class="block two-col">
-      <p class="block-kicker mono">05 · Robustness and statistics</p>
+      <p class="block-kicker mono">07 · Ordinal errors</p>
       <div>
         <p class="body" style="margin-top:0">
-          Models trained on clean photos are tested on photos with other exposure, colour temperature and contrast, as if
-          taken by another camera under other light. Two fixes are compared: normalising the lighting by the paper, and
-          training with photometric augmentation.
-        </p>
-        <p class="body">
-          Shuffling groups of colour features (lightness, the two colour axes, chroma) between images shows which of them
-          carry the decision.
-        </p>
-        <p class="body">
-          The 15 splits share training images, so they are not independent experiments. Comparisons use a paired t-test
-          with the variance corrected for repeated cross-validation (Nadeau and Bengio), adjusted by Holm.
+          Roast is an ordered scale, so an ordinal model (one "how roasted" axis cut by three thresholds) was also tested.
+          It only ever misses by one level (mean error distance 1.00), but its F1 is lower: 87.3% with colour and 93.9%
+          with DINOv2-S. Logistic regression also misses almost only to the neighbouring level (1.08).
         </p>
       </div>
     </section>
 
-    <section class="block two-col">
-      <p class="block-kicker mono">06 · Stages</p>
-      <ul class="checklist mono">
-        {steps.map((s) => <li class:list={[{ done: s.done }]}>{s.s}</li>)}
-      </ul>
-    </section>
-
-    <p class="credits mono">Written as an article for the Computer on the Beach conference. The final numbers of the classification, fusion, robustness and interpretation stages are in the article and will be added here once it is published.</p>
+    <p class="credits mono">Written as an article for the Computer on the Beach conference. All numbers are from the repository; the full tables come out of the pipeline in outputs/tables/.</p>
     <footer class="end mono">
       <a class="glow" href={p.repo} target="_blank" rel="noopener">Code and method on GitHub ↗</a>
       <a class="glow" href="/#projects">← All projects</a>
@@ -599,6 +652,384 @@ const steps = [
     opacity: 1;
   }
 
+  td .sub {
+    display: block;
+    margin-top: 2px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  td.na {
+    color: #55554f;
+  }
+  table.grid4 th {
+    white-space: normal;
+    vertical-align: bottom;
+  }
+  table.grid4 td.barcell {
+    width: 17%;
+  }
+  table.grid4 td:first-child {
+    width: 18%;
+  }
+  table.grid4 td.bg .track i {
+    background: linear-gradient(90deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.55));
+    box-shadow: none;
+  }
+  table.grid4 td.off .track i {
+    background: repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.4) 0 4px, transparent 4px 7px);
+    box-shadow: none;
+  }
+  table.grid4 td.off .mono {
+    color: var(--muted);
+  }
+  table.light td.worst .track i {
+    background: linear-gradient(90deg, rgba(255, 107, 90, 0.2), #ff6b5a);
+    box-shadow: 0 0 8px rgba(255, 107, 90, 0.4);
+  }
+  table.light tr.vote td:first-child {
+    color: var(--accent);
+  }
+  .points {
+    margin: 22px 0 0;
+    padding: 0;
+    list-style: none;
+    display: grid;
+    gap: 10px;
+    max-width: 78ch;
+    font-size: 15px;
+    line-height: 1.55;
+    color: var(--text-soft);
+  }
+  .points li {
+    position: relative;
+    padding-left: 20px;
+  }
+  .points li::before {
+    content: "";
+    position: absolute;
+    left: 2px;
+    top: 0.62em;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent);
+  }
+  .answer .big {
+    max-width: 30ch;
+    color: var(--fg);
+  }
+  .imp {
+    display: grid;
+    gap: 12px;
+    max-width: 680px;
+  }
+  .imp-row {
+    display: grid;
+    grid-template-columns: 170px 1fr;
+    gap: 18px;
+    align-items: center;
+  }
+  .imp-name {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+  }
+  .imp-name b {
+    font-size: 15px;
+    font-weight: 500;
+    color: var(--fg);
+  }
+  .imp-name span {
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .imp :global(.hbar i) {
+    background: linear-gradient(90deg, rgba(217, 160, 102, 0.2), var(--accent));
+    box-shadow: 0 0 8px rgba(217, 160, 102, 0.45);
+  }
+  .sub-title {
+    margin: 0 0 18px;
+    font-size: 12px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--accent);
+  }
+
+  @media (max-width: 900px) {
+    .field {
+      mask-image: radial-gradient(circle at 50% 30%, transparent 0 22%, #000 36%), linear-gradient(180deg, #000 70%, transparent);
+    }
+  }
+  .topbar {
+    display: flex;
+    justify-content: space-between;
+    padding: 20px 0;
+    font-size: 13px;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+  }
+  .hero-grid {
+    flex: 1;
+    display: grid;
+    grid-template-columns: minmax(300px, 0.9fr) 1.1fr;
+    gap: 24px;
+    align-items: center;
+  }
+  .stage {
+    height: min(68vh, 620px);
+    min-height: 380px;
+  }
+  .kicker {
+    display: flex;
+    gap: 16px;
+    align-items: center;
+    margin: 0 0 16px;
+    font-size: 12px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--accent);
+  }
+  h1 {
+    margin: 0;
+    font-size: clamp(38px, 4.8vw, 74px);
+    font-weight: 500;
+    letter-spacing: -0.045em;
+    line-height: 0.97;
+  }
+  .lead {
+    margin: 22px 0 0;
+    max-width: 44ch;
+    font-size: 17px;
+    line-height: 1.55;
+    color: #cfcfca;
+    text-shadow: 0 0 18px #000;
+  }
+  .roasts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 30px;
+  }
+  .roasts button {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 14px;
+    background: rgba(0, 0, 0, 0.5);
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    color: var(--muted);
+    font-size: 12px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    transition: color 0.2s, border-color 0.2s;
+  }
+  .roasts i {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--c);
+    box-shadow: 0 0 8px var(--c);
+  }
+  .roasts button:hover {
+    color: var(--fg);
+  }
+  .roasts button:global(.is-on) {
+    color: var(--fg);
+    border-color: var(--c);
+    background: rgba(0, 0, 0, 0.7);
+  }
+  .class-text {
+    min-height: 1.6em;
+    margin: 14px 0 0;
+    font-size: 14px;
+    color: #cfcfca;
+  }
+  .hero-note {
+    margin: 0;
+    font-size: 11px;
+    letter-spacing: 0.04em;
+    color: #6a6a65;
+  }
+
+  .audit {
+    display: grid;
+    grid-template-columns: 0.8fr 1.2fr;
+    gap: clamp(24px, 5vw, 72px);
+    align-items: start;
+  }
+  .stat {
+    margin: 0;
+    display: grid;
+    gap: 10px;
+  }
+  .stat b {
+    font-size: clamp(64px, 9vw, 128px);
+    font-weight: 500;
+    letter-spacing: -0.05em;
+    line-height: 0.9;
+    color: var(--accent);
+  }
+  .stat span {
+    max-width: 26ch;
+    font-size: 17px;
+    line-height: 1.45;
+  }
+
+  td.what {
+    white-space: normal;
+    color: var(--muted);
+    font-size: 14px;
+  }
+  td.barcell {
+    width: 38%;
+  }
+  .acc {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .track {
+    position: relative;
+    flex: 1;
+    height: 6px;
+    border-radius: 3px;
+    background: rgba(255, 255, 255, 0.06);
+  }
+  .track i {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: calc(var(--w) * 1%);
+    border-radius: 3px;
+    background: linear-gradient(90deg, rgba(217, 160, 102, 0.2), var(--accent));
+    box-shadow: 0 0 8px rgba(217, 160, 102, 0.45);
+  }
+  tr.ref .track i {
+    background: linear-gradient(90deg, rgba(91, 227, 138, 0.2), #5be38a);
+    box-shadow: 0 0 8px rgba(91, 227, 138, 0.4);
+  }
+  .track em {
+    position: absolute;
+    left: calc(var(--c) * 1%);
+    top: -4px;
+    bottom: -4px;
+    width: 1.5px;
+    background: #fff;
+  }
+  .sd {
+    color: #6a6a65;
+    font-size: 12px;
+  }
+  .callout {
+    margin-top: 22px;
+  }
+
+  table.purity td.barcell {
+    width: 22%;
+  }
+  table.purity td.bg .track i {
+    background: linear-gradient(90deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.55));
+    box-shadow: none;
+  }
+  .cam {
+    margin-top: 64px;
+  }
+  .cam-head {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px 24px;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .cam-title {
+    margin: 0;
+    font-size: 12px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--accent);
+  }
+  .views {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .views button {
+    padding: 8px 13px;
+    background: rgba(0, 0, 0, 0.5);
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    color: var(--muted);
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    transition: color 0.2s, border-color 0.2s;
+  }
+  .views button:hover,
+  .views button[aria-selected="true"] {
+    color: var(--fg);
+  }
+  .views button[aria-selected="true"] {
+    border-color: var(--accent);
+  }
+  .cam-text {
+    min-height: 1.5em;
+    margin: 14px 0 18px;
+    font-size: 14px;
+    color: var(--text-soft);
+  }
+  .cam-grid {
+    display: grid;
+    grid-template-columns: 76px repeat(4, 1fr);
+    grid-template-rows: auto 1fr;
+    column-gap: 0;
+    row-gap: 10px;
+    max-width: 760px;
+  }
+  .cam-grid .col {
+    font-size: 11px;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+    text-align: center;
+  }
+  .rows {
+    display: grid;
+    grid-template-rows: repeat(4, 1fr);
+    align-items: center;
+    font-size: 11px;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+  }
+  .rows i {
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    margin-right: 7px;
+    border-radius: 50%;
+    background: var(--c);
+  }
+  .cam-grid figure {
+    grid-column: 2 / 6;
+    position: relative;
+    margin: 0;
+    aspect-ratio: 1;
+    border-radius: 4px;
+    overflow: hidden;
+    background: #111;
+  }
+  .cam-grid img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    transition: opacity 0.35s ease;
+  }
+  .cam-grid img.on {
+    opacity: 1;
+  }
+
   .checklist {
     list-style: none;
     margin: 0;
@@ -638,6 +1069,9 @@ const steps = [
     }
     .audit {
       grid-template-columns: 1fr;
+    }
+    .imp-row {
+      grid-template-columns: 120px 1fr;
     }
     .cam-grid {
       grid-template-columns: 54px repeat(4, 1fr);
